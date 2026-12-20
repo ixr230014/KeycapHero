@@ -123,17 +123,21 @@ async function connect(code,asHost,relays){
   acts.clk=room.makeAction('clk',{kind:'request'});
   acts.live=room.makeAction('live');
   acts.res=room.makeAction('res');
+  acts.hw=room.makeAction('hw');acts.jd=room.makeAction('jd');
   me.onChange(()=>{render();if(MP.host)autoAssign()});
   lobby.onChange(v=>onLobby(v),{replay:true});
   acts.chart.onRequest((d)=>MP.host?hostChart(d):JSON.stringify({err:'not host'}));
   acts.clk.onRequest(()=>now());
-  acts.live.onMessage((d,{userId})=>{MP.live[userId]=d;drawLive()});
+  acts.live.onMessage((d,{userId})=>{MP.live[userId]=d;drawLive();bandStat(userId,d)});
+  acts.hw.onMessage((d,{userId})=>{if(!MP.inSong||!d||d.r!==songRound)return;MP.hw[userId]=d.chart;bandSet();
+    for(const x of (MP.hwq[userId]||[]))bandJudge(userId,x);delete MP.hwq[userId]});
+  acts.jd.onMessage((d,{userId})=>{if(!MP.inSong||!d||d.r!==songRound)return;if(!MP.hw[userId]){(MP.hwq[userId]=MP.hwq[userId]||[]).push(d);return}bandJudge(userId,d)});
   acts.res.onMessage((d,{userId})=>{MP.res[userId]=d;drawRes()});
   acts.song.onReceive(({byteLength})=>byteLength<=64*1024*1024);
   acts.song.onReceiveProgress((p,{metadata})=>{if(!MP.host){setMe({status:'loading'});msg(`Receiving ${metadata?.name||'song'} ${Math.round(p*100)}%`)}});
   acts.song.onMessage((bytes,{metadata})=>{if(!MP.host)guestSong(bytes,metadata||{})});
   room.onUserJoin(({userId})=>{render();if(MP.host&&lobby.get()?.song){setTimeout(()=>sendSongTo(userId),300)}});
-  room.onUserLeave(({userId})=>{delete MP.live[userId];render();drawLive();
+  room.onUserLeave(({userId})=>{delete MP.live[userId];render();drawLive();BAND()&&MP.hw[userId]&&BAND().stat(userId,{gone:true});
     const L=lobby.get();if(!MP.host&&L&&L.hostUser===userId){toast('The host left the band.',4000);leave(true)}});
   if(asHost)await lobby.set({hostUser:self.userId,hostPeer:self.peerId,phase:'lobby',song:null,parts:[],round:0,startAt:0});
   setTimeout(()=>{if(MP.active&&!asHost&&!lobby.get())msg('Still looking for room '+code+'. Check the code, or ask the host to keep the game open.')},12000);
@@ -142,6 +146,7 @@ async function connect(code,asHost,relays){
 async function leave(silent){
   if(leaving)return;leaving=true;
   if(MP.inSong){K.stopSong();MP.inSong=false}
+  bandClear();
   try{await room?.leave()}catch(e){}
   if(MP.offline&&APPB)APPB.stopBots().catch(()=>{});MP.offline=false;
   room=null;me=null;lobby=null;acts={};Object.assign(MP,{room:null,active:false,host:false,guest:false,inSong:false,myChart:null,live:{},res:{},code:''});
@@ -251,6 +256,7 @@ function beginSong(L){
   const c=K.getCtx();c.resume();MP.lastStartWall=local;
   K.start(c.currentTime+delay);
   if(K.G)MP.audioStartWall=now()+(K.G.t0-K.ctx.currentTime)*1000;
+  songRound=L.round;bandStart();
   $('#mpLive').hidden=false;drawLive();
 }
 MP.gate=at=>{
@@ -268,7 +274,7 @@ MP.rechart=()=>{
   return true;
 };
 MP.onFinish=r=>{
-  if(!MP.inSong)return;MP.inSong=false;
+  if(!MP.inSong)return;MP.inSong=false;bandFlush();bandClear();
   const d={...r,name:me.get().name,part:MP.myChart?.partLabel||'',diff:MP.myChart?.diff||''};
   MP.res[MP.selfUser]=d;acts.res.send(d);setMe({status:'done'});sendLive(true);
   $('#mpLive').hidden=true;$('#mpRes').hidden=false;$('#results .row').hidden=true;drawRes();
@@ -296,6 +302,28 @@ function drawLive(){
     return `<div class="r${u===MP.selfUser?' me':''}${p.status==='done'?' out':''}"><span class="n">${esc(p.name)}</span><span class="s">${(l.score||0).toLocaleString()}</span><span class="m">${esc(part?part.label:'')} · ${esc(p.diff)} · ${l.streak||0} streak · ${((l.acc||0)*100).toFixed(1)}%</span></div>`}).join('');
 }
 setInterval(()=>{if(MP.inSong&&K.state==='play')sendLive(false)},1000/LIVE_HZ);
+
+/* ---------- bandmate highways (Rock Band style): each player broadcasts their chart at song start,
+   then batched judgements; the game draws peers' highways beside ours (window.__kh.band) ---------- */
+const BAND=()=>window.__kh&&window.__kh.band||null;
+MP.hw={};MP.hwq={};let jq=[],jst=null,jT=0,bandT=0;
+function partOf(p){const part=(lobby?.get()?.parts||[]).find(x=>x.id===p.part);return (part?part.label:'Part')+' · '+(p.diff||'')}
+function bandStart(){
+  const B=BAND();MP.hw={};MP.hwq={};jq=[];jst=null;if(!B)return;
+  try{B.clear()}catch(e){}
+  B.onJudge=(ix,j,lanes,st)=>{jq.push([ix,j]);jst=st};
+  try{acts.hw.send({r:songRound,chart:B.mine()})}catch(e){console.warn('[mp] highway send failed',e)}
+  /* late joiners of the song start (or a lost packet): resend once after 2 s */
+  setTimeout(()=>{if(MP.inSong)try{acts.hw.send({r:songRound,chart:B.mine()})}catch(e){}},2000);
+}
+function bandFlush(){if(!jq.length||!acts.jd)return;try{acts.jd.send({r:songRound,j:jq,st:jst})}catch(e){}jq=[]}
+setInterval(()=>{if(MP.inSong)bandFlush()},80);
+function bandSet(){clearTimeout(bandT);bandT=setTimeout(()=>{const B=BAND();if(!B||!MP.inSong)return;const ps=players();
+  $('#mpLive').hidden=true;/* peer highways show name, score and streak themselves */
+  B.set(Object.entries(MP.hw).filter(([u])=>u!==MP.selfUser).map(([u,chart])=>({id:u,name:ps[u]?.name||'Player',part:ps[u]?partOf(ps[u]):'',chart})))},150)}
+function bandJudge(u,d){const B=BAND();if(!B)return;for(const [ix,j] of d.j||[])B.judge(u,ix,j);if(d.st)B.stat(u,d.st)}
+function bandStat(u,d){const B=BAND();if(!B||!MP.inSong||!MP.hw[u])return;B.stat(u,{streak:d.streak,score:d.score})}
+function bandClear(){const B=BAND();if(B){B.onJudge=null;try{B.clear()}catch(e){}}MP.hw={};MP.hwq={};jq=[]}
 
 /* Esc twice leaves a band song (pausing would desync you from the band) */
 addEventListener('keydown',e=>{
