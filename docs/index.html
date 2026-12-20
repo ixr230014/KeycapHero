@@ -314,7 +314,7 @@ kbd.sp{min-width:150px;--c:#e9dfd4;font-weight:500;font-size:14px}
     <div class="opts">
       <label for="speed">Note window, time on screen <output id="speedO"></output><input type="range" id="speed" min="500" max="3000" step="50"></label>
       <label for="cover">Lane cover <output id="coverO"></output><input type="range" id="cover" min="0" max="60" step="2"></label>
-      <label for="bandV">Band view<select id="bandV"><option value="full">Full: equal highways side by side</option><option value="compact">Compact: small highways on the right</option></select></label>
+      <label for="bandV">Band view<select id="bandV"><option value="compact">Compact: small highways on the right</option><option value="full">Full: equal highways side by side</option></select></label>
       <label for="gauge">Gauge<select id="gauge"><option value="clear">Clear: 80% at the end</option><option value="survival">Survival: empty fails</option><option value="nofail">No fail</option></select></label>
       
       <label for="gfx">Graphics<select id="gfx"><option value="low">Low: 2D only</option><option value="high">High: 3D + bloom</option><option value="insane">Insane: max FX</option></select></label>
@@ -1740,7 +1740,7 @@ const look=()=>(S.vis||1700)/1000;
 const lanesN=()=>chart?chart.lanes:DIFF[S.diff].lanes;
 function mkGeo(){const L=lanesN(),hitY=ch-Math.max(84,ch*.2),topY=ch*.04;
   let bw=Math.min(cw*.9,(hitY-topY)*1.1,L>5?720:640),cx=cw/2,band=null;const n=BAND.p.length;
-  if(n&&(state==='play'||state==='pause')&&(S.bandV||'full')==='full'){const L0=230,g=16;bw=Math.max(150,Math.min(bw,(cw-12-L0-82-g*n)/(n+1)));cx=L0+bw/2;const x0=cx+bw/2+82;band={full:1,x0,mw:bw,g}}
+  if(n&&(state==='play'||state==='pause')&&S.bandV==='full'){const L0=230,g=16;bw=Math.max(150,Math.min(bw,(cw-12-L0-82-g*n)/(n+1)));cx=L0+bw/2;const x0=cx+bw/2+82;band={full:1,x0,mw:bw,g}}
   else if(n&&(state==='play'||state==='pause')){let mw=96;const need=()=>n*(mw+10)+22,freeR=()=>cw-(cx+bw/2+82);
     if(freeR()<need()){const sh=Math.max(0,Math.min(need()-freeR(),cx-bw/2-190));cx-=sh}
     if(freeR()<need()){const d=Math.min(need()-freeR(),Math.max(0,bw-320));bw-=d;cx-=d/2}
@@ -2572,7 +2572,7 @@ const syncOpts=()=>{$('#nudgeO').textContent=' '+(S.nudge>0?'+':'')+(S.nudge||0)
 sp.addEventListener('input',()=>{S.vis=+sp.value;save();syncOpts()});
 $('#cover').addEventListener('input',()=>{S.cover=+$('#cover').value;save();syncOpts()});
 $('#gauge').addEventListener('change',()=>{S.gauge=$('#gauge').value;save()});
-$('#bandV').value=S.bandV||'full';$('#bandV').addEventListener('change',e=>{S.bandV=e.target.value;save()});
+if(!S.bv2){S.bandV='compact';S.bv2=1;save()}$('#bandV').value=S.bandV||'compact';$('#bandV').addEventListener('change',e=>{S.bandV=e.target.value;save()});
 $('#vsSel').value=String(S.vs||0);$('#vsSk').value=S.vsk||'pro';$('#vsSel').addEventListener('change',e=>{S.vs=+e.target.value;save();e.target.blur()});$('#vsSk').addEventListener('change',e=>{S.vsk=e.target.value;save();e.target.blur()});
 
 $('#tripS').addEventListener('change',()=>{S.trip=$('#tripS').value;save();tripStatus()});
