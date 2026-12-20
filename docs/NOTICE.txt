@@ -1,0 +1,7 @@
+Third-party components in this web build:
+- onnxruntime-web 1.30.0 (MIT), ort/
+- coi-serviceworker 0.1.7 (MIT), coi-serviceworker.min.js
+- Trystero (MIT), trystero.js
+- SCNet separation weights (MIT), sep/scnet.json
+- Basic Pitch model (Apache-2.0), model/
+- Signalsmith Stretch (MIT), ss.js

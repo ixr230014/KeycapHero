@@ -1,6 +1,10 @@
 # KeycapHero
 Opus 5.5 vibe coded Guitar Hero inspired rhythm game with automatic charting and guitar tab charting support
 
+## Play in your browser (no download)
+
+**[Play Keycap Hero](https://ixr230014.github.io/KeycapHero/)** in Chrome or Edge on desktop. Multiplayer works from the link too: open "Play together", host a room and send friends the 4-letter code.
+
 ## Download (Windows 10/11, 64-bit)
 
 **[KeycapHero-v1.0-multiplayer-prerelease-lite-r2-win64.zip](https://github.com/ixr230014/KeycapHero/raw/main/releases/KeycapHero-v1.0-multiplayer-prerelease-lite-r2-win64.zip)** (21 MB, v1.0 multiplayer pre-release, lite r2)
