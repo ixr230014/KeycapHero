@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Keycap Hero</title>
+<meta name="claude:search" content="Keycap Hero is a browser rhythm game played on the keyboard: hold the A S D F G fret keys and tap notes over a bloom-lit 3D tunnel visualizer as they reach the strike line. Upload any mp3 and the game charts it with in-browser AI note transcription of the melodic and harmonic parts, or guitar or drums from audio analysis, or from a Guitar Pro tab aligned to the audio, in four difficulties with chords and sustains. Keycap-shaped notes scroll down a perspective highway over a keyboard-matrix spectrum visualizer. A five-lane guitar-style rhythm game.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&family=Barlow+Condensed:ital,wght@0,500;0,700;0,800;1,800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+@@CSS@@
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><i></i>Keycap Hero<span class="ver">v1.0 MP pre-release</span></div>
+  <button id="hOpts" class="hopt" title="Options">⚙ Options</button>
+  <div class="hud">
+    <div><span>Score</span><b id="hScore">0</b></div>
+    <div><span>Streak</span><b id="hStreak">0</b></div>
+    <div><span>Multiplier</span><b id="hMult">×1</b></div>
+    <div><span>Accuracy</span><b id="hAcc">–</b></div>
+  </div>
+</header>
+<div id="prog"><i></i></div>
+<main id="stage">
+  <canvas id="bg"></canvas>
+  <canvas id="cv"></canvas>
+  <canvas id="hudc"></canvas>
+  <div id="tbar" hidden>
+    <div class="tbRow"><b class="tbTag">PRACTICE</b><button data-k="back" title="Back 5 s (←)">⏪</button><button data-k="pp" title="Pause (Esc)">⏯</button><button data-k="fwd" title="Forward 5 s (→)">⏩</button>
+      <button data-k="prevS" title="Previous section (,)">⏮</button><button data-k="nextS" title="Next section (.)">⏭</button>
+      <span class="tbSp"><button data-k="slow" title="Slower (−)">−</button><b id="tbSpd">100%</b><button data-k="fast" title="Faster (+)">+</button></span>
+      <button data-k="loopA" title="Loop start here ([)">[ A</button><button data-k="loopB" title="Loop end here (])">B ]</button><button data-k="loopS" title="Loop this section (L)">⟳ section</button><button data-k="loopX" title="Clear loop (\)">✕ loop</button>
+      <span id="tbTime">0:00</span></div>
+    <div id="tbLine"><div id="tbSecs"></div><div id="tbLoop" hidden></div><div id="tbHead"></div></div>
+  </div>
+
+  <section id="setup" class="panel dd">
+    <h1>Keycap Hero</h1>
+    <div class="ddg">
+    <aside id="lib">
+      <div class="libTabs" role="tablist"><button data-t="all" aria-pressed="true">ALL</button><button data-t="fav" aria-pressed="false">★ FAVS</button><button data-t="recent" aria-pressed="false">RECENT</button><button data-t="pl" aria-pressed="false">PLAYLIST <b id="plN">0</b></button></div>
+      <input id="libQ" type="search" placeholder="Search songs" aria-label="Search songs">
+      <div id="wheel" role="listbox" aria-label="Song library"></div>
+      <div class="row libRow"><button id="plPlay" class="primary">▶ Play playlist</button><button id="plClear">Clear playlist</button></div>
+      <div class="libHint">↑ ↓ pick · Enter load / start · ← → difficulty · F favorite · P playlist</div>
+    </aside>
+    <div id="ddMain">
+    <div id="jacket"><div id="jkArt"></div><div id="jkTxt"><div class="jkName" id="jkName">Pick a song or add mp3s</div><div class="jkMeta" id="jkMeta"></div><div class="jkLv" id="jkLv"></div></div></div>
+    <label class="drop" id="drop" for="file"><b>Add songs</b><small>choose or drop mp3s; they stay in your library</small><input type="file" id="file" accept="audio/*,.mp3" multiple></label>
+    <div id="status">No song loaded.</div>
+    <div id="bar"><i></i></div>
+    <div class="row" id="jobRow" hidden><button id="cancelJob">Cancel</button><span id="eta"></span></div>
+    <div id="sum" hidden>
+      <div class="name" id="sName"></div>
+      <div class="stats"><span><b id="sBpm"></b> BPM</span><span><b id="sNotes"></b> notes</span><span><b id="sLen"></b></span><span><b id="sNps"></b> notes/s</span></div>
+      <div class="src" id="sSrc"></div>
+      <div class="stats" id="sRec"></div>
+      <canvas id="ov"></canvas>
+    </div>
+    <div id="paths" hidden>
+      <div class="path" id="pathTab" data-f="tab" role="button" tabindex="0" aria-pressed="false">
+        <div class="pk">PATH A</div><div class="pt">TAB</div><div class="pd">Have a Guitar Pro file? Exact notes, synced to your mp3.</div>
+    <div class="feat" id="tabBox"><div><b id="tabName">Load a Guitar Pro file</b><span id="tabMeta">Guitar Pro file</span></div><label class="btn" for="tabFile">Load tab<input type="file" id="tabFile" accept=".gp,.gpx,.gp3,.gp4,.gp5,.gp7"></label></div>
+    <div class="opts one" id="tabOpts" hidden>
+      <label for="tabPart">Tab part<select id="tabPart"></select></label>
+      <label for="nudge">Tab sync <output id="nudgeO"></output><input type="range" id="nudge" min="-150" max="150" step="5"></label>
+    </div>
+      </div>
+      <div class="pdiv" aria-hidden="true"></div>
+      <div class="path" id="pathAI" data-f="split" role="button" tabindex="0" aria-pressed="false">
+        <div class="pk">PATH B</div><div class="pt">AI SPLIT</div><div class="pd">No tab. The song is split into parts and each part is charted.</div>
+    <div class="opts one" id="splitOpts">
+      <label for="splitM">Splitter<select id="splitM"><option value="auto">Auto: AI fast, play while it works</option><option value="quick">Quick: no AI, seconds</option><option value="fast">AI fast</option><option value="best">AI best: slowest</option></select></label>
+      <label for="splitPart" id="splitPartL">Part<select id="splitPart"></select></label>
+    </div>
+      </div>
+    </div>
+    <div id="play" hidden>
+    <div class="seg two" id="inst" role="group" aria-label="Instrument">
+      <button data-i="guitar" aria-pressed="true">Guitar</button>
+      <button data-i="drums" aria-pressed="false">Drums</button>
+    </div>
+    <div class="seg" id="diffs" role="group" aria-label="Difficulty">
+      <button data-d="easy" aria-pressed="false">Easy</button>
+      <button data-d="medium" aria-pressed="true">Medium</button>
+      <button data-d="hard" aria-pressed="false">Hard</button>
+      <button data-d="expert" aria-pressed="false">Expert</button>
+    </div>
+    <div class="row go"><button id="go" class="primary" disabled>Start</button><button id="pracB" disabled title="Slow down, loop and scrub">Practice</button><button id="optsB" hidden>Options</button></div>
+    <div class="row vsr"><label for="vsSel">Opponents<select id="vsSel"><option value="0">Solo</option><option value="1">vs 1 CPU</option><option value="2">vs 2 CPUs</option><option value="3">vs 3 CPUs</option></select></label><label for="vsSk">CPU skill<select id="vsSk"><option value="rookie">Rookie</option><option value="pro">Pro</option><option value="ace">Ace</option><option value="mixed">Mixed</option></select></label></div>
+    <div class="hint" id="hint"></div>
+    </div>
+    <div hidden>
+    <div class="seg four" id="focus" role="group" aria-label="Chart source">
+      <button data-f="split" aria-pressed="false">Split parts (AI)</button>
+      <button data-f="tab" aria-pressed="false" disabled>Tab</button>
+      <button data-f="ai" aria-pressed="false">Melody &amp; harmony (AI)</button>
+      <button data-f="guitar" aria-pressed="true">Guitar (audio)</button>
+      <button data-f="mix" aria-pressed="false">Full mix</button>
+    </div>
+    <div class="opts" id="aiOpts" hidden>
+      <label for="aiPart">AI part<select id="aiPart"></select></label>
+      <label for="stemFile">Chart from an isolated stem <span class="btn2"><input type="file" id="stemFile" accept="audio/*"><span id="stemName">Optional: choose a stem file</span></span></label>
+    </div>
+    </div>
+    </div></div>
+  </section>
+
+  <section id="optP" class="panel" hidden>
+    <h2>Options</h2>
+    <div class="opts">
+      <label for="speed">Note window, time on screen <output id="speedO"></output><input type="range" id="speed" min="500" max="3000" step="50"></label>
+      <label for="cover">Lane cover <output id="coverO"></output><input type="range" id="cover" min="0" max="60" step="2"></label>
+      <label for="bandV">Band view<select id="bandV"><option value="compact">Compact: small highways on the right</option><option value="full">Full: equal highways side by side</option></select></label>
+      <label for="gauge">Gauge<select id="gauge"><option value="clear">Clear: 80% at the end</option><option value="survival">Survival: empty fails</option><option value="nofail">No fail</option></select></label>
+      
+      <label for="gfx">Graphics<select id="gfx"><option value="low">Low: 2D only</option><option value="high">High: 3D + bloom</option><option value="insane">Insane: max FX</option></select></label>
+      <label for="trip">Trip visuals<select id="tripS"><option value="zone">Earned: climbs with your zone</option><option value="always">Always full</option><option value="off">Calm</option></select><span id="tripStat" style="font-size:12px;margin-top:4px"></span></label>
+      <label for="vm">Music volume <output id="vmO"></output><input type="range" id="vm" min="0" max="100" step="1"></label>
+      <label for="vs">Effects volume <output id="vsO"></output><input type="range" id="vs" min="0" max="100" step="1"></label>
+      <label for="lat">Audio latency offset <output id="latO"></output><input type="range" id="lat" min="-150" max="300" step="5"></label>
+    </div>
+    <div class="opts"><label for="theme">Theme<select id="theme"></select></label><label for="vibe" hidden>Vibe<select id="vibe"><option value="auto">Auto: heavier songs get darker and staticky</option><option value="heavy">Always heavy</option><option value="normal">Never heavy</option></select></label><label for="layout">Fret keys<select id="layout"><option value="asdfgh">A S D F G H: one row</option><option value="awdfty">A W D F T Y: zigzag</option><option value="sdfjkl">S D F + J K L: two hands</option></select></label></div>
+    <div class="row"><button id="calib">Calibrate latency</button><button id="nkro">Key rollover test</button></div>
+    <div class="keys" id="keysRow" aria-hidden="true"></div>
+    <div class="row"><button id="optBack" class="primary">Back</button></div>
+  </section>
+
+  <section id="pause" class="panel" hidden>
+    <h2>Paused</h2>
+    <div class="row"><button id="resume" class="primary">Resume</button><button id="restart">Restart</button><button id="pOpts">Options</button><button id="quit">Quit to menu</button></div>
+    <div class="opts"><label for="pVm">Music volume <output id="pVmO"></output><input type="range" id="pVm" min="0" max="100" step="1"></label><label for="pVs">Effects volume <output id="pVsO"></output><input type="range" id="pVs" min="0" max="100" step="1"></label><label for="pLat">Audio offset <output id="pLatO"></output><input type="range" id="pLat" min="-150" max="300" step="5"></label></div>
+    <div class="seg" id="pDiffs" role="group" aria-label="Difficulty, restarts the song"><button data-d="easy">Easy</button><button data-d="medium">Medium</button><button data-d="hard">Hard</button><button data-d="expert">Expert</button></div>
+    <div class="hint">Changing difficulty restarts the song.</div>
+  </section>
+
+  <section id="nkroP" class="panel" hidden>
+    <h2>Key rollover test</h2>
+    <p>Hold every key in a row down together. A key that doesn't light up is being dropped by your keyboard, so chords using it will miss.</p>
+    <div id="nkRows"></div>
+    <div class="stats" style="margin:10px 0"><span>Holding <b id="nkNow">0</b></span><span>Most at once <b id="nkMax">0</b></span></div>
+    <div class="row"><button id="nkReset">Reset</button><button id="nkBack" class="primary">Back</button></div>
+  </section>
+
+  <section id="calibP" class="panel" hidden>
+    <h2>Latency calibration</h2>
+    <p id="cMsg">Press any fret key on every click. 16 clicks; the first 4 are a count-in.</p>
+    <div class="beat" id="cBeat"></div>
+    <div class="row"><button id="cGo" class="primary">Start</button><button id="cCancel" hidden>Cancel</button><button id="cDone">Back</button></div>
+  </section>
+
+  <section id="results" class="panel" hidden>
+    <div class="stinger" id="rSting"></div>
+    <div class="rTop"><div class="rank" id="rGrade">A</div>
+      <div><div class="rMeta arc" id="rName">Results</div><div class="rScore" id="rScore">0</div><div class="rMeta" id="rLine"></div><div class="rMeta" id="rBest"></div><div id="rVs" hidden></div></div></div>
+    <div class="rGrid"><div><div id="rJ"></div><div class="fs" id="rFS"></div></div><div><canvas id="hist"></canvas><div class="secs" id="rSec"></div></div></div>
+    <div class="row"><button id="plNextB" class="primary" hidden>Next in playlist ▶</button><button id="again" class="primary">Play again</button><button id="menu">Change song or difficulty</button></div>
+  </section>
+</main>
+
+<script>
+{
+@@GAME@@
+}
+</script>
+</body>
+</html>

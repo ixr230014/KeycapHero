@@ -20,3 +20,7 @@ Settings, the song library and caches are stored in `%LOCALAPPDATA%\KeycapHero`.
 Online play hasn't been tested on every home network yet. If you can't connect with a friend, please open an issue.
 
 SHA-256 of the zip: `838d91761fee5505b2679fdb6f2251cb42a4bbd74ac5bf6f97fa4c914f672c8d`
+
+## Source
+
+The game source is split into modules under `src/` and built with `python3 tools/build.py` (see CLAUDE.md).
