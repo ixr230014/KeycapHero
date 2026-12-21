@@ -17,7 +17,7 @@ const rankOf=(acc,fc,failed)=>failed?'F':acc>=.99&&fc?'S+':RANKS.find(r=>acc>=r[
 const LEAD=2.4;
 const GMIN=.3;
 
-let S={splitPart:'auto',aiPart:'mh',diff:'medium',speed:1.1,lat:0,mode:'tap',focus:'guitar',inst:'guitar',tabPart:'best',splitM:'auto',nudge:0,best:{}};
+let S={splitPart:'auto',aiPart:'mh',diff:'medium',speed:1.1,lat:0,layout:'sdfjkl',mode:'tap',focus:'guitar',inst:'guitar',tabPart:'best',splitM:'auto',nudge:0,best:{}};
 try{Object.assign(S,JSON.parse(localStorage.getItem('kh-settings')||'{}'))}catch(e){}
 S.mode='tap';if(!(S.sv>=4)){if(S.focus!=='tab')S.focus='split';S.sv=4}
 if(!(S.sv>=5)){S.splitPart='auto';S.sv=5}

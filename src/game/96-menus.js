@@ -17,14 +17,14 @@ function calStart(){calStop();const c=getCtx();c.resume();const bp=.6,t0=c.curre
 function calTap(ts){if(!CAL)return;const t=audioClock(ts);let b=null;for(const c of CAL.clicks.slice(4))if(!b||Math.abs(c-t)<Math.abs(b-t))b=c;if(b!=null&&Math.abs(t-b)<.25)CAL.taps.push(t-b)}
 function calEnd(){const d=CAL.taps.sort((a,b)=>a-b);CAL=null;$('#cGo').disabled=false;$('#cCancel').hidden=true;$('#cBeat').classList.remove('on');
   if(d.length<8){$('#cMsg').textContent=`Only ${d.length} taps landed near the clicks. Try again and tap every click.`;return}
-  const med=d[d.length>>1]*1000,spread=(d[Math.floor(d.length*.8)]-d[Math.floor(d.length*.2)])*1000;S.lat=Math.max(-150,Math.min(300,Math.round(med/5)*5));save();syncOpts();
+  const med=d[d.length>>1]*1000,spread=(d[Math.floor(d.length*.8)]-d[Math.floor(d.length*.2)])*1000;S.lat=Math.max(-150,Math.min(300,Math.round(med/5)*5));S.calDone=1;save();syncOpts();
   $('#cMsg').textContent=`Your taps land ${med>=0?'+':''}${Math.round(med)} ms from the click (spread ${Math.round(spread)} ms). Offset set to ${S.lat} ms.`}
 $('#calib').addEventListener('click',()=>{if(state==='play')return;calStop();state=state==='idle'||state==='ready'?state:state;show('#calibP');$('#cMsg').textContent='Press any fret key on every click. 16 clicks; the first 4 are a count-in.'});
 $('#cGo').addEventListener('click',calStart);
 // fret layouts: one row is easy to read but cheap membrane keyboards often drop keys when a whole row is held
 const LAYOUTS={asdfgh:'ASDFGH',awdfty:'AWDFTY',sdfjkl:'SDFJKL'},LCV=['--a','--s','--d','--f','--g','--h'];
-function applyLayout(){const s=LAYOUTS[S.layout]||LAYOUTS.asdfgh;LANES.forEach((l,i)=>{l.k=s[i];l.code='Key'+s[i]});held.clear();
-  $('#keysRow').innerHTML=LANES.map((l,i)=>`<kbd style="--c:var(${LCV[i]})">${l.k}</kbd>`).join('');$('#layout').value=S.layout||'asdfgh';if(typeof setMode==='function')setMode('tap')}
+function applyLayout(){const s=LAYOUTS[S.layout]||LAYOUTS.sdfjkl;LANES.forEach((l,i)=>{l.k=s[i];l.code='Key'+s[i]});held.clear();
+  $('#keysRow').innerHTML=LANES.map((l,i)=>`<kbd style="--c:var(${LCV[i]})">${l.k}</kbd>`).join('');$('#layout').value=LAYOUTS[S.layout]?S.layout:'sdfjkl';if(typeof setMode==='function')setMode('tap')}
 $('#layout').addEventListener('change',()=>{S.layout=$('#layout').value;save();applyLayout()});
 const NK={held:new Set(),max:0};
 function nkDraw(){$('#nkRows').innerHTML=Object.entries(LAYOUTS).map(([id,s])=>{const on=[...s].filter(c=>NK.held.has('Key'+c)).length;
@@ -36,11 +36,11 @@ addEventListener('keydown',e=>{if($('#nkroP').hidden||!/^Key[A-Z]$/.test(e.code)
 addEventListener('keyup',e=>{if($('#nkroP').hidden)return;NK.held.delete(e.code);nkDraw()},true);
 addEventListener('blur',()=>{NK.held.clear();if(!$('#nkroP').hidden)nkDraw()});
 
-$('#cDone').addEventListener('click',()=>{calStop();show('#optP')});
+$('#cDone').addEventListener('click',()=>{calStop();show(CALAUTO?'#setup':'#optP');CALAUTO=false});
 $('#cCancel').addEventListener('click',()=>{calStop();$('#cMsg').textContent='Calibration cancelled. Your offset was not changed.'});
 $('#optBack').addEventListener('click',optClose);
 addEventListener('keydown',e=>{if(e.code==='Escape'&&!$('#optP').hidden){e.preventDefault();e.stopImmediatePropagation();optClose()}},true);
-addEventListener('keydown',e=>{if(e.code==='Escape'&&!$('#calibP').hidden){e.preventDefault();e.stopImmediatePropagation();calStop();show('#optP')}},true);
+addEventListener('keydown',e=>{if(e.code==='Escape'&&!$('#calibP').hidden){e.preventDefault();e.stopImmediatePropagation();calStop();show(CALAUTO?'#setup':'#optP');CALAUTO=false}},true);
 addEventListener('keydown',e=>{if(!$('#calibP').hidden&&CAL&&!e.repeat&&(e.code==='Space'||LANES.some(l=>l.code===e.code))){e.preventDefault();e.stopImmediatePropagation();calTap(e.timeStamp)}},true);
 /* long jobs: stage names, time left, cancel */
 let JOB=null;
@@ -48,7 +48,11 @@ function jobStart(){JOB={t0:performance.now(),cancel:false};$('#jobRow').hidden=
 function jobEnd(){if(JOB&&JOB.worker)try{JOB.worker.terminate()}catch(e){}JOB=null;$('#jobRow').hidden=true}
 function jobChk(p){if(!JOB)return;if(JOB.cancel)throw new Error('cancelled');if(p>.03&&p<1){const el=(performance.now()-JOB.t0)/1000,left=el*(1-p)/p;$('#eta').textContent=left>90?`about ${Math.round(left/60)} min left`:`about ${Math.max(5,Math.round(left/5)*5)} s left`}}
 $('#cancelJob').addEventListener('click',()=>{if(JOB){JOB.cancel=true;$('#eta').textContent='Cancelling…'}});
-const boot=d=>{if(d&&d.S)Object.assign(S,d.S);applyLayout();diffBtns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.d===S.diff));setMode(S.mode==='tap'?'tap':'strum');setInst(S.inst==='drums'?'drums':'guitar');updateControls();syncOpts();requestAnimationFrame(loop)};
+/* first launch: offer latency calibration once. Browsers need a click to start audio, so the panel opens and Start does the rest. Stored in localStorage with the other settings. */
+let CALAUTO=false;
+function firstRunCal(){if(S.calDone||S.calSeen||S.lat||Object.keys(S.best||{}).length||state==='play')return;S.calSeen=1;save();CALAUTO=true;show('#calibP');
+  $('#cMsg').textContent='First launch: calibrate input latency. Press Start, then tap any fret key on every click (16 clicks, the first 4 are a count-in). Back skips; Options has it later.'}
+const boot=d=>{if(d&&d.S)Object.assign(S,d.S);applyLayout();diffBtns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.d===S.diff));setMode(S.mode==='tap'?'tap':'strum');setInst(S.inst==='drums'?'drums':'guitar');updateControls();syncOpts();requestAnimationFrame(loop);firstRunCal()};
 window.claude?.hot?.snapshot?.(()=>({S}));
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
 window.__kh={get song(){return song},tabReel:(...a)=>tabReel(...a),tabSource:(...a)=>tabSource(...a),fromSource:(...a)=>fromSource(...a),get TABo(){return TAB},splitPar:(...a)=>splitPar(...a),splitWorker:(...a)=>splitWorker(...a),quickAuto:()=>quickAuto(),reelChart:(sp,d)=>reelChart(sp,d),qDone:()=>!qRun,sfx:{miss:()=>sfxMiss(),on:()=>sfxSurge(),off:()=>sfxSurgeEnd()},sections,markSurge,surgeGo,finish:f=>finish(f),get G(){return G},get chart(){return chart},get A(){return A},get state(){return state},buildChart,held,strum,drumHit,aiChart,splitChart,stemEvents,flowSnap,runSplit,transcribe,aiSource,setMode,analyze,audioDrumChart,tabDrumChart,makeDemo,tabExtract,tabAlign,tabChart,fromSource,get TAB(){return TAB},songTime:()=>songTime(),
