@@ -115,8 +115,8 @@ select{font:inherit;font-size:16px;min-height:44px;margin-top:4px;border-radius:
 .pdiv{background:linear-gradient(transparent,rgba(127,246,255,.7) 20%,rgba(127,246,255,.7) 80%,transparent);position:relative}
 .pdiv::after{content:'OR';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(33,27,23,1);color:#7ff6ff;font:12px 'Share Tech Mono',monospace;padding:6px 2px}
 .opts.one{grid-template-columns:1fr;margin:0}
-.row.go{display:grid;grid-template-columns:1fr auto;gap:8px}
-.row.vsr{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}.row.vsr label{display:flex;flex-direction:column;gap:3px;font-size:12px;opacity:.85}
+.row.go{display:grid;grid-template-columns:1fr auto auto;gap:8px}
+.row.vsr{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:6px}.row.vsr label{display:flex;flex-direction:column;gap:3px;font-size:12px;opacity:.85}
 #rVs{margin-top:8px;display:flex;flex-direction:column;gap:3px;font-family:'Share Tech Mono',monospace;font-size:13px}#rVs .me{color:#7ff6ff}#rVs b{display:inline-block;width:3.2em}
 @media(max-width:520px){#paths{grid-template-columns:1fr;gap:12px}.pdiv{height:2px;background:linear-gradient(90deg,transparent,rgba(127,246,255,.7),transparent)}}
 

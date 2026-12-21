@@ -97,7 +97,7 @@ function start(){
   const Lm=chart.lanes,mir=false;markSurge(chart);
   G={notes:chart.notes.map((n,ix)=>({...n,ix,lanes:mir?n.lanes.map(l=>Lm-1-l).sort((a,b)=>a-b):n.lanes,st:0})),gauge:mkGauge(S.gauge||'clear',chart.notes.length),next:0,t0,src,score:0,streak:0,best:0,
      j:{critical:0,perfect:0,great:0,ok:0,miss:0},w:0,offs:[],ms:0,over:0,holds:[],sparks:[],pops:[],lastT:-LEAD,stopped:false,dg,dsrc,dOut:false,se:0,son:false,spP:{},surges:0,secI:-1,mu:10,muT:0,muFx:0};
-  G.ref=songRef(G.notes);try{cpuSetup()}catch(e){console.warn('cpu',e);BAND.p=BAND.p.filter(p=>!p.cpu)}
+  G.ref=songRef(G.notes);if(DEMO&&!PRAC)demoSetup();try{cpuSetup()}catch(e){console.warn('cpu',e);BAND.p=BAND.p.filter(p=>!p.cpu)}
   src.onended=()=>{if(G&&G.src===src&&!G.stopped&&state==='play')finish()};
   state='play';show(null);document.activeElement?.blur?.();
 }
@@ -155,7 +155,7 @@ function strayTap(t,l){
 function breakStreak(){G.streak=0}
 function update(t){
   if(G.practice&&pracTick(t))return;
-  cpuTick(t);
+  cpuTick(t);if(G.demo)demoTick(t);
   const dt=Math.max(0,Math.min(.1,t-G.lastT));G.lastT=t;
   while(G.next<G.notes.length){const n=G.notes[G.next];
     if(n.st){G.next++;continue}
@@ -186,12 +186,12 @@ function finish(failed){
   const gaugeOk=G.gauge?G.gauge.pass():true,clear=!failed&&gaugeOk,rk=clear?rankOf(acc,fc,false):'F';
   const lamp=!clear?0:ap?4:fc?3:G.gauge&&G.gauge.hard?2:1,assist=G.gauge&&G.gauge.kind==='nofail';
   const key=recKey(),prev=S.rec&&S.rec[key]||{score:S.best[key]||0,lamp:-1},sc=Math.floor(G.score),isNew=sc>prev.score;
-  if(!G.practice){S.rec=S.rec||{};S.rec[key]={score:Math.max(sc,prev.score),acc:Math.max(acc,prev.acc||0),rank:isNew?rk:(prev.rank||rk),lamp:Math.max(lamp,prev.lamp??-1)};save()}
+  if(!G.practice&&!G.demo){S.rec=S.rec||{};S.rec[key]={score:Math.max(sc,prev.score),acc:Math.max(acc,prev.acc||0),rank:isNew?rk:(prev.rank||rk),lamp:Math.max(lamp,prev.lamp??-1)};save()}
   const st=$('#rSting');st.className='stinger'+(clear?ap?' ap':fc?' fc':'':' fail');st.textContent=clear?ap?'ALL PERFECT':fc?'FULL COMBO':'STAGE CLEAR':'STAGE FAILED';
   const rg=$('#rGrade');rg.className='rank';rg.textContent=rk;void rg.offsetWidth;setTimeout(()=>{rg.classList.add('go',rk[0]);bassHit()},380);
   $('#rName').textContent=song.name;
   $('#rScore').innerHTML=sc.toLocaleString()+(isNew?'<span class="rec">NEW RECORD</span>':'');
-  $('#rLine').innerHTML=`${(acc*100).toFixed(2)}% · MAX COMBO ${G.best} · ${chart.diff.toUpperCase()}${chart.drums?' · DRUMS':''}${S.mode==='tap'&&!chart.drums?' · TAP':''}<span class="lampTag" style="color:${LCOL[lamp]}">${LAMPS[lamp]}</span>${assist?' · NO FAIL':''}`;
+  $('#rLine').innerHTML=`${G.demo?'CPU WATCH · ':''}${(acc*100).toFixed(2)}% · MAX COMBO ${G.best} · ${chart.diff.toUpperCase()}${chart.drums?' · DRUMS':''}${S.mode==='tap'&&!chart.drums?' · TAP':''}<span class="lampTag" style="color:${LCOL[lamp]}">${LAMPS[lamp]}</span>${assist?' · NO FAIL':''}`;
   $('#rBest').textContent=prev.score&&!isNew?`Best ${prev.score.toLocaleString()}${prev.rank?' · rank '+prev.rank:''}`:'';
   const mx=Math.max(1,...JK.map(k=>j[k]));
   $('#rJ').innerHTML=JK.map(k=>`<div class="jl"><span style="color:${JCOL[k]}">${JL[k]}</span><div><i style="width:${(j[k]/mx*100).toFixed(1)}%;background:${JCOL[k]}"></i></div><b>${k==='miss'?miss:j[k]}</b></div>`).join('');

@@ -86,7 +86,8 @@ drop.addEventListener('drop',e=>readFile(e.dataTransfer.files[0],e.dataTransfer.
 $('#stage').addEventListener('dragover',e=>e.preventDefault());
 $('#stage').addEventListener('drop',e=>{e.preventDefault();if(state==='idle'||state==='ready')readFile(e.dataTransfer.files[0],e.dataTransfer.files)});
 window.__demo=(async()=>{getCtx();setStatus('Synthesizing demo track',0);const b=await makeDemo();loadBuffer(b,'Demo track: Switch Matrix')});
-$('#go').addEventListener('click',()=>{PRAC=false;start()});
+$('#go').addEventListener('click',()=>{PRAC=false;DEMO=false;start()});
+$('#demoB').addEventListener('click',()=>{PRAC=false;DEMO=true;start()});
 $('#resume').addEventListener('click',resume);
 $('#restart').addEventListener('click',()=>{if(ctx.state==='suspended')ctx.resume();start()});
 $('#quit').addEventListener('click',toMenu);
@@ -174,6 +175,7 @@ sp.addEventListener('input',()=>{S.vis=+sp.value;save();syncOpts()});
 $('#cover').addEventListener('input',()=>{S.cover=+$('#cover').value;save();syncOpts()});
 $('#gauge').addEventListener('change',()=>{S.gauge=$('#gauge').value;save()});
 if(!S.bv2){S.bandV='compact';S.bv2=1;save()}$('#bandV').value=S.bandV||'compact';$('#bandV').addEventListener('change',e=>{S.bandV=e.target.value;save()});
+$('#demoSk').value=S.demoSk||'perfect';$('#demoSk').addEventListener('change',e=>{S.demoSk=e.target.value;save();e.target.blur()});
 $('#vsSel').value=String(S.vs||0);$('#vsSk').value=S.vsk||'pro';$('#vsSel').addEventListener('change',e=>{S.vs=+e.target.value;save();e.target.blur()});$('#vsSk').addEventListener('change',e=>{S.vsk=e.target.value;save();e.target.blur()});
 
 $('#tripS').addEventListener('change',()=>{S.trip=$('#tripS').value;save();tripStatus()});

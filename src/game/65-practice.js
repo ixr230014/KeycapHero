@@ -44,9 +44,9 @@ function pracCmd(k){if(!G||!G.practice)return;const t=pracNow();
   else if(k==='loopB'){G.loop={a:G.loop?G.loop.a:Math.max(0,t-8),b:t};pracUI();if(G.loop.b>G.loop.a)pracJump(G.loop.a-1.2)}
   else if(k==='loopS'){const {ss,k:i}=secAt(t);if(i<0)return;G.loop={a:ss[i].t0,b:ss[i].t1};pracUI();pracJump(G.loop.a-1.2)}
   else if(k==='loopX'){G.loop=null;pracUI()}}
-function startPractice(){start();if(!G)return;G.practice=true;BAND.p=BAND.p.filter(p=>!p.cpu);G.rate=1;G.wantR=1;G.gauge=mkGauge('nofail',G.notes.length);try{for(const s2 of G.dsrc||[])s2.stop()}catch(e){}G.dsrc=[];pracUI();PRAC=true}
+function startPractice(){DEMO=false;start();if(!G)return;G.practice=true;BAND.p=BAND.p.filter(p=>!p.cpu);G.rate=1;G.wantR=1;G.gauge=mkGauge('nofail',G.notes.length);try{for(const s2 of G.dsrc||[])s2.stop()}catch(e){}G.dsrc=[];pracUI();PRAC=true}
 $('#pracB').addEventListener('click',startPractice);
-new MutationObserver(()=>{$('#pracB').disabled=$('#go').disabled}).observe($('#go'),{attributes:true,attributeFilter:['disabled']});
+new MutationObserver(()=>{$('#pracB').disabled=$('#demoB').disabled=$('#go').disabled}).observe($('#go'),{attributes:true,attributeFilter:['disabled']});
 $('#tbar').addEventListener('click',e=>{const b=e.target.closest('button');if(b){pracCmd(b.dataset.k);b.blur()}});
 $('#tbLine').addEventListener('pointerdown',e=>{if(!G||!G.practice)return;const r=$('#tbLine').getBoundingClientRect(),f=(e.clientX-r.left)/r.width,t=f*A.dur;
   if(e.shiftKey){const a=G.loop&&G.loop.a<t?G.loop.a:t;G.loop={a:Math.min(a,t),b:Math.max(a,t)};pracUI()}else pracJump(t)});

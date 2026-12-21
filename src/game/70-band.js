@@ -78,7 +78,7 @@ function bandFull(W,H,b){const t=songTime(),lk=look(),dtf=DTF||.016,hy=geo.hitY,
 function myPart(t){if(!chart)return '';const f=String(chart.focus||''),dk=chart.diff?chart.diff[0].toUpperCase()+chart.diff.slice(1):'';let pt;
   if(chart.drums)pt='Drums';else if(f==='split auto'&&chart.plan&&A&&A.beats){const bt=A.beats;let lo=0,hi=bt.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(bt[m]<=t)lo=m;else hi=m-1}const w=Math.min(chart.plan.length-1,Math.max(0,Math.floor(lo/8)));pt='Harmony + Melody'}
   else if(f.startsWith('split ')){const q=f.slice(6);pt=PARTNM[q]||q}else if(f.startsWith('tab'))pt='Tab';else pt=f==='mix'?'Full mix':'Guitar';return pt+(dk?' · '+dk:'')}
-function myPlate(W,H){if(!BAND.p.length||!geo)return;const t=songTime(),tx='YOU · '+myPart(t);h2.save();h2.font="700 12px Rubik,sans-serif";const w=h2.measureText(tx).width+22,full=geo.band&&geo.band.full,y=full?geo.hitY+Math.max(22,geo.lw*.3):geo.hitY+46;
+function myPlate(W,H){if((!BAND.p.length&&!(G&&G.demo))||!geo)return;const t=songTime(),tx=(G&&G.demo?'CPU WATCH · '+(CPUSK[G.demo]?'Human '+CPUSK[G.demo].nm:'Perfect')+' · ':'YOU · ')+myPart(t);h2.save();h2.font="700 12px Rubik,sans-serif";const w=h2.measureText(tx).width+22,full=geo.band&&geo.band.full,y=full?geo.hitY+Math.max(22,geo.lw*.3):geo.hitY+46;
   h2.fillStyle='rgba(6,7,9,.78)';h2.beginPath();h2.roundRect(geo.cx-w/2,y,w,24,8);h2.fill();h2.strokeStyle='rgba(127,246,255,.45)';h2.lineWidth=1;h2.stroke();h2.fillStyle='#e9feff';h2.textAlign='center';h2.textBaseline='middle';h2.fillText(tx,geo.cx,y+12.5);h2.restore()}
 let geo=null,HB=0,PXo=0,PYo=0,SDA=null,SDV=[.5,.5,.5,.5];
 /* per-song visual seed: tempo, brightness, density, name hash */
@@ -91,3 +91,20 @@ function spark(l,p){if(!geo||!G||G.sparks.length>(GQ()>0?700:320))return;const x
   G.sparks.push({x,y:geo.hitY,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1,c:LANES[l].c})}
 function pop(txt,c,sub){if(G)G.pops=[{txt,c,sub:sub||'',life:1}]}
 
+
+// Watch mode: the CPU plays your own chart on your highway. Perfect hits every note dead centre;
+// the Human styles reuse the VS CPU skill model (denser passages and recent misses lower the hit chance, timing jitter).
+let DEMO=false;
+function demoSetup(){const k=S.demoSk||'perfect',sk=CPUSK[k];G.demo=k;G.gauge=mkGauge('nofail',G.notes.length);G.dx=0;G.dh=[];
+  const ns=G.notes;let prev=-9,slump=0;
+  for(let i=0;i<ns.length;i++){const q=ns[i];if(!sk){q.cd=0;q.ch=true;continue}
+    let c=0;for(let m=i;m>=0&&ns[m].t>q.t-1;m--)c++;for(let m=i+1;m<ns.length&&ns[m].t<q.t+1;m++)c++;
+    const pe=Math.max(.4,sk.p-(1-sk.p)*Math.max(0,c/2-4)*.12)*(q.lanes.length>2?.97:1)*(q.t-prev<1.2&&slump?.94:1),hit=Math.random()<pe;
+    let g=0;for(let z=0;z<3;z++)g+=Math.random();g=(g-1.5)*2*sk.sd;q.cd=hit?Math.max(-WIN.ok*.95,Math.min(WIN.ok*.95,g)):WIN.ok+.01;q.ch=hit;
+    if(!hit){prev=q.t;slump=1}else if(q.t-prev>1.5)slump=0}}
+function demoTick(t){const ns=G.notes;
+  G.dh=G.dh.filter(h=>{if(t>=h.u){held.delete(h.l);return false}return true});
+  while(G.dx<ns.length&&t>=ns[G.dx].t+ns[G.dx].cd){const q=ns[G.dx];G.dx++;if(!q.ch||q.st)continue;
+    for(const l of q.lanes){held.add(l);G.dh=G.dh.filter(h=>h.l!==l);G.dh.push({l,u:q.t+(q.len||0)+.08})}
+    judgeHit(q,q.t+q.cd)}
+  if(G.se>=50&&!G.son&&state==='play'&&typeof surgeGo==='function')surgeGo()}

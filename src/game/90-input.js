@@ -4,6 +4,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'||e.code==='Escape')e.preventD
 addEventListener('beforeunload',e=>{if(state==='play'||state==='pause'){e.preventDefault();e.returnValue=''}});
 addEventListener('keydown',e=>{
   const li=LANES.findIndex(l=>l.code===e.code);
+  if(li>=0&&G&&G.demo&&(state==='play'||state==='pause')){e.preventDefault();return}
   if(li>=0&&(state==='play'||state==='pause')){e.preventDefault();if(!e.repeat){held.add(li);if(state==='play'&&chart&&chart.drums){if(li<chart.lanes)drumHit(e.timeStamp,li)}else if(state==='play'&&S.mode==='tap'&&chart&&li<chart.lanes)strum(e.timeStamp,li)}return}
   if(li>=0&&!e.repeat)held.add(li);
   if(e.code==='Space'){

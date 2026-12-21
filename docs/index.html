@@ -130,8 +130,8 @@ select{font:inherit;font-size:16px;min-height:44px;margin-top:4px;border-radius:
 .pdiv{background:linear-gradient(transparent,rgba(127,246,255,.7) 20%,rgba(127,246,255,.7) 80%,transparent);position:relative}
 .pdiv::after{content:'OR';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(33,27,23,1);color:#7ff6ff;font:12px 'Share Tech Mono',monospace;padding:6px 2px}
 .opts.one{grid-template-columns:1fr;margin:0}
-.row.go{display:grid;grid-template-columns:1fr auto;gap:8px}
-.row.vsr{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}.row.vsr label{display:flex;flex-direction:column;gap:3px;font-size:12px;opacity:.85}
+.row.go{display:grid;grid-template-columns:1fr auto auto;gap:8px}
+.row.vsr{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:6px}.row.vsr label{display:flex;flex-direction:column;gap:3px;font-size:12px;opacity:.85}
 #rVs{margin-top:8px;display:flex;flex-direction:column;gap:3px;font-family:'Share Tech Mono',monospace;font-size:13px}#rVs .me{color:#7ff6ff}#rVs b{display:inline-block;width:3.2em}
 @media(max-width:520px){#paths{grid-template-columns:1fr;gap:12px}.pdiv{height:2px;background:linear-gradient(90deg,transparent,rgba(127,246,255,.7),transparent)}}
 
@@ -291,8 +291,8 @@ kbd.sp{min-width:150px;--c:#e9dfd4;font-weight:500;font-size:14px}
       <button data-d="hard" aria-pressed="false">Hard</button>
       <button data-d="expert" aria-pressed="false">Expert</button>
     </div>
-    <div class="row go"><button id="go" class="primary" disabled>Start</button><button id="pracB" disabled title="Slow down, loop and scrub">Practice</button><button id="optsB" hidden>Options</button></div>
-    <div class="row vsr"><label for="vsSel">Opponents<select id="vsSel"><option value="0">Solo</option><option value="1">vs 1 CPU</option><option value="2">vs 2 CPUs</option><option value="3">vs 3 CPUs</option></select></label><label for="vsSk">CPU skill<select id="vsSk"><option value="rookie">Rookie</option><option value="pro">Pro</option><option value="ace">Ace</option><option value="mixed">Mixed</option></select></label></div>
+    <div class="row go"><button id="go" class="primary" disabled>Start</button><button id="pracB" disabled title="Slow down, loop and scrub">Practice</button><button id="demoB" disabled title="Watch the CPU play this chart">Watch</button><button id="optsB" hidden>Options</button></div>
+    <div class="row vsr"><label for="demoSk">Watch style<select id="demoSk"><option value="perfect">Perfect</option><option value="ace">Human: Ace</option><option value="pro">Human: Pro</option><option value="rookie">Human: Rookie</option></select></label><label for="vsSel">Opponents<select id="vsSel"><option value="0">Solo</option><option value="1">vs 1 CPU</option><option value="2">vs 2 CPUs</option><option value="3">vs 3 CPUs</option></select></label><label for="vsSk">CPU skill<select id="vsSk"><option value="rookie">Rookie</option><option value="pro">Pro</option><option value="ace">Ace</option><option value="mixed">Mixed</option></select></label></div>
     <div class="hint" id="hint"></div>
     </div>
     <div hidden>
@@ -1475,7 +1475,7 @@ function start(at){
   const Lm=chart.lanes,mir=false;markSurge(chart);
   G={notes:chart.notes.map((n,ix)=>({...n,ix,lanes:mir?n.lanes.map(l=>Lm-1-l).sort((a,b)=>a-b):n.lanes,st:0})),gauge:mkGauge(S.gauge||'clear',chart.notes.length),next:0,t0,src,score:0,streak:0,best:0,
      j:{critical:0,perfect:0,great:0,ok:0,miss:0},w:0,offs:[],ms:0,over:0,holds:[],sparks:[],pops:[],lastT:-LEAD,stopped:false,dg,dsrc,dOut:false,se:0,son:false,spP:{},surges:0,secI:-1,mu:10,muT:0,muFx:0};
-  G.ref=songRef(G.notes);try{cpuSetup()}catch(e){console.warn('cpu',e);BAND.p=BAND.p.filter(p=>!p.cpu)}
+  G.ref=songRef(G.notes);if(DEMO&&!PRAC)demoSetup();try{cpuSetup()}catch(e){console.warn('cpu',e);BAND.p=BAND.p.filter(p=>!p.cpu)}
   src.onended=()=>{if(G&&G.src===src&&!G.stopped&&state==='play')finish()};
   state='play';show(null);document.activeElement?.blur?.();
 }
@@ -1533,7 +1533,7 @@ function strayTap(t,l){
 function breakStreak(){G.streak=0}
 function update(t){
   if(G.practice&&pracTick(t))return;
-  cpuTick(t);
+  cpuTick(t);if(G.demo)demoTick(t);
   const dt=Math.max(0,Math.min(.1,t-G.lastT));G.lastT=t;
   while(G.next<G.notes.length){const n=G.notes[G.next];
     if(n.st){G.next++;continue}
@@ -1564,12 +1564,12 @@ function finish(failed){
   const gaugeOk=G.gauge?G.gauge.pass():true,clear=!failed&&gaugeOk,rk=clear?rankOf(acc,fc,false):'F';
   const lamp=!clear?0:ap?4:fc?3:G.gauge&&G.gauge.hard?2:1,assist=G.gauge&&G.gauge.kind==='nofail';
   const key=recKey(),prev=S.rec&&S.rec[key]||{score:S.best[key]||0,lamp:-1},sc=Math.floor(G.score),isNew=sc>prev.score;
-  if(!G.practice){S.rec=S.rec||{};S.rec[key]={score:Math.max(sc,prev.score),acc:Math.max(acc,prev.acc||0),rank:isNew?rk:(prev.rank||rk),lamp:Math.max(lamp,prev.lamp??-1)};save()}
+  if(!G.practice&&!G.demo){S.rec=S.rec||{};S.rec[key]={score:Math.max(sc,prev.score),acc:Math.max(acc,prev.acc||0),rank:isNew?rk:(prev.rank||rk),lamp:Math.max(lamp,prev.lamp??-1)};save()}
   const st=$('#rSting');st.className='stinger'+(clear?ap?' ap':fc?' fc':'':' fail');st.textContent=clear?ap?'ALL PERFECT':fc?'FULL COMBO':'STAGE CLEAR':'STAGE FAILED';
   const rg=$('#rGrade');rg.className='rank';rg.textContent=rk;void rg.offsetWidth;setTimeout(()=>{rg.classList.add('go',rk[0]);bassHit()},380);
   $('#rName').textContent=song.name;
   $('#rScore').innerHTML=sc.toLocaleString()+(isNew?'<span class="rec">NEW RECORD</span>':'');
-  $('#rLine').innerHTML=`${(acc*100).toFixed(2)}% · MAX COMBO ${G.best} · ${chart.diff.toUpperCase()}${chart.drums?' · DRUMS':''}${S.mode==='tap'&&!chart.drums?' · TAP':''}<span class="lampTag" style="color:${LCOL[lamp]}">${LAMPS[lamp]}</span>${assist?' · NO FAIL':''}`;
+  $('#rLine').innerHTML=`${G.demo?'CPU WATCH · ':''}${(acc*100).toFixed(2)}% · MAX COMBO ${G.best} · ${chart.diff.toUpperCase()}${chart.drums?' · DRUMS':''}${S.mode==='tap'&&!chart.drums?' · TAP':''}<span class="lampTag" style="color:${LCOL[lamp]}">${LAMPS[lamp]}</span>${assist?' · NO FAIL':''}`;
   $('#rBest').textContent=prev.score&&!isNew?`Best ${prev.score.toLocaleString()}${prev.rank?' · rank '+prev.rank:''}`:'';
   const mx=Math.max(1,...JK.map(k=>j[k]));
   $('#rJ').innerHTML=JK.map(k=>`<div class="jl"><span style="color:${JCOL[k]}">${JL[k]}</span><div><i style="width:${(j[k]/mx*100).toFixed(1)}%;background:${JCOL[k]}"></i></div><b>${k==='miss'?miss:j[k]}</b></div>`).join('');
@@ -1639,9 +1639,9 @@ function pracCmd(k){if(!G||!G.practice)return;const t=pracNow();
   else if(k==='loopB'){G.loop={a:G.loop?G.loop.a:Math.max(0,t-8),b:t};pracUI();if(G.loop.b>G.loop.a)pracJump(G.loop.a-1.2)}
   else if(k==='loopS'){const {ss,k:i}=secAt(t);if(i<0)return;G.loop={a:ss[i].t0,b:ss[i].t1};pracUI();pracJump(G.loop.a-1.2)}
   else if(k==='loopX'){G.loop=null;pracUI()}}
-function startPractice(){start();if(!G)return;G.practice=true;BAND.p=BAND.p.filter(p=>!p.cpu);G.rate=1;G.wantR=1;G.gauge=mkGauge('nofail',G.notes.length);try{for(const s2 of G.dsrc||[])s2.stop()}catch(e){}G.dsrc=[];pracUI();PRAC=true}
+function startPractice(){DEMO=false;start();if(!G)return;G.practice=true;BAND.p=BAND.p.filter(p=>!p.cpu);G.rate=1;G.wantR=1;G.gauge=mkGauge('nofail',G.notes.length);try{for(const s2 of G.dsrc||[])s2.stop()}catch(e){}G.dsrc=[];pracUI();PRAC=true}
 $('#pracB').addEventListener('click',startPractice);
-new MutationObserver(()=>{$('#pracB').disabled=$('#go').disabled}).observe($('#go'),{attributes:true,attributeFilter:['disabled']});
+new MutationObserver(()=>{$('#pracB').disabled=$('#demoB').disabled=$('#go').disabled}).observe($('#go'),{attributes:true,attributeFilter:['disabled']});
 $('#tbar').addEventListener('click',e=>{const b=e.target.closest('button');if(b){pracCmd(b.dataset.k);b.blur()}});
 $('#tbLine').addEventListener('pointerdown',e=>{if(!G||!G.practice)return;const r=$('#tbLine').getBoundingClientRect(),f=(e.clientX-r.left)/r.width,t=f*A.dur;
   if(e.shiftKey){const a=G.loop&&G.loop.a<t?G.loop.a:t;G.loop={a:Math.min(a,t),b:Math.max(a,t)};pracUI()}else pracJump(t)});
@@ -1729,7 +1729,7 @@ function bandFull(W,H,b){const t=songTime(),lk=look(),dtf=DTF||.016,hy=geo.hitY,
 function myPart(t){if(!chart)return '';const f=String(chart.focus||''),dk=chart.diff?chart.diff[0].toUpperCase()+chart.diff.slice(1):'';let pt;
   if(chart.drums)pt='Drums';else if(f==='split auto'&&chart.plan&&A&&A.beats){const bt=A.beats;let lo=0,hi=bt.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(bt[m]<=t)lo=m;else hi=m-1}const w=Math.min(chart.plan.length-1,Math.max(0,Math.floor(lo/8)));pt='Harmony + Melody'}
   else if(f.startsWith('split ')){const q=f.slice(6);pt=PARTNM[q]||q}else if(f.startsWith('tab'))pt='Tab';else pt=f==='mix'?'Full mix':'Guitar';return pt+(dk?' · '+dk:'')}
-function myPlate(W,H){if(!BAND.p.length||!geo)return;const t=songTime(),tx='YOU · '+myPart(t);h2.save();h2.font="700 12px Rubik,sans-serif";const w=h2.measureText(tx).width+22,full=geo.band&&geo.band.full,y=full?geo.hitY+Math.max(22,geo.lw*.3):geo.hitY+46;
+function myPlate(W,H){if((!BAND.p.length&&!(G&&G.demo))||!geo)return;const t=songTime(),tx=(G&&G.demo?'CPU WATCH · '+(CPUSK[G.demo]?'Human '+CPUSK[G.demo].nm:'Perfect')+' · ':'YOU · ')+myPart(t);h2.save();h2.font="700 12px Rubik,sans-serif";const w=h2.measureText(tx).width+22,full=geo.band&&geo.band.full,y=full?geo.hitY+Math.max(22,geo.lw*.3):geo.hitY+46;
   h2.fillStyle='rgba(6,7,9,.78)';h2.beginPath();h2.roundRect(geo.cx-w/2,y,w,24,8);h2.fill();h2.strokeStyle='rgba(127,246,255,.45)';h2.lineWidth=1;h2.stroke();h2.fillStyle='#e9feff';h2.textAlign='center';h2.textBaseline='middle';h2.fillText(tx,geo.cx,y+12.5);h2.restore()}
 let geo=null,HB=0,PXo=0,PYo=0,SDA=null,SDV=[.5,.5,.5,.5];
 /* per-song visual seed: tempo, brightness, density, name hash */
@@ -1742,6 +1742,23 @@ function spark(l,p){if(!geo||!G||G.sparks.length>(GQ()>0?700:320))return;const x
   G.sparks.push({x,y:geo.hitY,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1,c:LANES[l].c})}
 function pop(txt,c,sub){if(G)G.pops=[{txt,c,sub:sub||'',life:1}]}
 
+
+// Watch mode: the CPU plays your own chart on your highway. Perfect hits every note dead centre;
+// the Human styles reuse the VS CPU skill model (denser passages and recent misses lower the hit chance, timing jitter).
+let DEMO=false;
+function demoSetup(){const k=S.demoSk||'perfect',sk=CPUSK[k];G.demo=k;G.gauge=mkGauge('nofail',G.notes.length);G.dx=0;G.dh=[];
+  const ns=G.notes;let prev=-9,slump=0;
+  for(let i=0;i<ns.length;i++){const q=ns[i];if(!sk){q.cd=0;q.ch=true;continue}
+    let c=0;for(let m=i;m>=0&&ns[m].t>q.t-1;m--)c++;for(let m=i+1;m<ns.length&&ns[m].t<q.t+1;m++)c++;
+    const pe=Math.max(.4,sk.p-(1-sk.p)*Math.max(0,c/2-4)*.12)*(q.lanes.length>2?.97:1)*(q.t-prev<1.2&&slump?.94:1),hit=Math.random()<pe;
+    let g=0;for(let z=0;z<3;z++)g+=Math.random();g=(g-1.5)*2*sk.sd;q.cd=hit?Math.max(-WIN.ok*.95,Math.min(WIN.ok*.95,g)):WIN.ok+.01;q.ch=hit;
+    if(!hit){prev=q.t;slump=1}else if(q.t-prev>1.5)slump=0}}
+function demoTick(t){const ns=G.notes;
+  G.dh=G.dh.filter(h=>{if(t>=h.u){held.delete(h.l);return false}return true});
+  while(G.dx<ns.length&&t>=ns[G.dx].t+ns[G.dx].cd){const q=ns[G.dx];G.dx++;if(!q.ch||q.st)continue;
+    for(const l of q.lanes){held.add(l);G.dh=G.dh.filter(h=>h.l!==l);G.dh.push({l,u:q.t+(q.len||0)+.08})}
+    judgeHit(q,q.t+q.cd)}
+  if(G.se>=50&&!G.son&&state==='play'&&typeof surgeGo==='function')surgeGo()}
 /* ---------- rendering ---------- */
 const cv=$('#cv'),g2=cv.getContext('2d');let cw=0,ch=0,dpr=1;
 const ro=new ResizeObserver(()=>{dpr=Math.min(GFX()==='low'?1:2,devicePixelRatio||1);cw=cv.clientWidth;ch=cv.clientHeight;cv.width=cw*dpr;cv.height=ch*dpr});ro.observe(cv);
@@ -2395,6 +2412,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'||e.code==='Escape')e.preventD
 addEventListener('beforeunload',e=>{if(state==='play'||state==='pause'){e.preventDefault();e.returnValue=''}});
 addEventListener('keydown',e=>{
   const li=LANES.findIndex(l=>l.code===e.code);
+  if(li>=0&&G&&G.demo&&(state==='play'||state==='pause')){e.preventDefault();return}
   if(li>=0&&(state==='play'||state==='pause')){e.preventDefault();if(!e.repeat){held.add(li);if(state==='play'&&chart&&chart.drums){if(li<chart.lanes)drumHit(e.timeStamp,li)}else if(state==='play'&&S.mode==='tap'&&chart&&li<chart.lanes)strum(e.timeStamp,li)}return}
   if(li>=0&&!e.repeat)held.add(li);
   if(e.code==='Space'){
@@ -2497,7 +2515,8 @@ drop.addEventListener('drop',e=>readFile(e.dataTransfer.files[0],e.dataTransfer.
 $('#stage').addEventListener('dragover',e=>e.preventDefault());
 $('#stage').addEventListener('drop',e=>{e.preventDefault();if(state==='idle'||state==='ready')readFile(e.dataTransfer.files[0],e.dataTransfer.files)});
 window.__demo=(async()=>{getCtx();setStatus('Synthesizing demo track',0);const b=await makeDemo();loadBuffer(b,'Demo track: Switch Matrix')});
-$('#go').addEventListener('click',()=>{PRAC=false;start()});
+$('#go').addEventListener('click',()=>{PRAC=false;DEMO=false;start()});
+$('#demoB').addEventListener('click',()=>{PRAC=false;DEMO=true;start()});
 $('#resume').addEventListener('click',resume);
 $('#restart').addEventListener('click',()=>{if(ctx.state==='suspended')ctx.resume();start()});
 $('#quit').addEventListener('click',toMenu);
@@ -2585,6 +2604,7 @@ sp.addEventListener('input',()=>{S.vis=+sp.value;save();syncOpts()});
 $('#cover').addEventListener('input',()=>{S.cover=+$('#cover').value;save();syncOpts()});
 $('#gauge').addEventListener('change',()=>{S.gauge=$('#gauge').value;save()});
 if(!S.bv2){S.bandV='compact';S.bv2=1;save()}$('#bandV').value=S.bandV||'compact';$('#bandV').addEventListener('change',e=>{S.bandV=e.target.value;save()});
+$('#demoSk').value=S.demoSk||'perfect';$('#demoSk').addEventListener('change',e=>{S.demoSk=e.target.value;save();e.target.blur()});
 $('#vsSel').value=String(S.vs||0);$('#vsSk').value=S.vsk||'pro';$('#vsSel').addEventListener('change',e=>{S.vs=+e.target.value;save();e.target.blur()});$('#vsSk').addEventListener('change',e=>{S.vsk=e.target.value;save();e.target.blur()});
 
 $('#tripS').addEventListener('change',()=>{S.trip=$('#tripS').value;save();tripStatus()});
