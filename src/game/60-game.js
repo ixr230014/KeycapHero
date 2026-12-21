@@ -102,8 +102,9 @@ function start(){
   state='play';show(null);document.activeElement?.blur?.();
 }
 function mkGauge(kind,N){N=Math.max(20,N);
-  if(kind==='survival')return {kind,hard:true,v:100,add(j){this.v=Math.min(100,this.v+(j==='miss'?-7:j==='ok'?-1:.12));if(this.v<=0){this.v=0;return 'fail'}},pass(){return this.v>0}};
-  const g=160/N;return {kind,hard:false,v:22,add(j){this.v=Math.max(2,Math.min(100,this.v+(j==='miss'?-4:j==='ok'?g*.25:j==='great'?g*.7:g)))},pass(){return kind==='nofail'||this.v>=80}}}
+  if(kind==='survival')return {kind,hard:true,v:100,add(j){this.v=Math.min(100,this.v+(j==='miss'?-7:j==='ok'||j==='stray'?-1:.12));if(this.v<=0){this.v=0;return 'fail'}},pass(){return this.v>0}};
+  // a miss costs about four perfect notes and an overhit two, scaled to the chart length (a fixed -4 failed long, dense charts even at 97%)
+  const g=160/N;return {kind,hard:false,v:22,add(j){this.v=Math.max(2,Math.min(100,this.v+(j==='miss'?-Math.min(4,4*g):j==='stray'?-Math.min(2,2*g):j==='ok'?g*.25:j==='great'?g*.7:g)))},pass(){return kind==='nofail'||this.v>=80}}}
 function gaugeHit(j){if(!G||!G.gauge)return;if(G.gauge.add(j)==='fail'&&state==='play'){G.failT=songTime();finish(true)}}
 function stopSong(){if(G&&!G.stopped){G.stopped=true;try{G.src.stop()}catch(e){}for(const s of G.dsrc||[])try{s.stop()}catch(e){}}}
 function dropOut(out){if(!G||!G.dsrc||!G.dsrc.length||G.dOut===out)return;G.dOut=out;const g=G.dg.gain,t=ctx.currentTime;g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);g.linearRampToValueAtTime(out?-1:0,t+(out?.03:.06))}
@@ -150,7 +151,7 @@ function strayTap(t,l){
   for(let i=Math.max(0,G.next-6);i<G.notes.length;i++){const n=G.notes[i];if(n.t-t>WIN.ok)break;
     if(n.lanes.includes(l)&&((!n.st&&Math.abs(n.t-t)<=WIN.ok)||(n.st===1&&t-n.t<=WIN.ok+.08)))return}
   if(t<0)return;
-  G.over++;G.stray=(G.stray||0)+1;G.hurt=Math.min(1,(G.hurt||0)+.6);breakStreak();sfxMiss();muAdd(-8*Math.max(.55,Math.min(1,(G.ref||3)/4)));pop('OVERHIT','#ff5a72');gaugeHit('ok');
+  G.over++;G.stray=(G.stray||0)+1;G.hurt=Math.min(1,(G.hurt||0)+.6);breakStreak();sfxMiss();muAdd(-8*Math.max(.55,Math.min(1,(G.ref||3)/4)));pop('OVERHIT','#ff5a72');gaugeHit('stray');
 }
 function breakStreak(){G.streak=0}
 function update(t){
@@ -183,11 +184,11 @@ function secReport(){const ss=sections();if(!ss||!G)return '';const out=[];
 function finish(failed){
   state='done';stopSong();failed=!!failed;
   const j=G.j,N=G.notes.length||1,acc=G.w/N,miss=j.miss+(failed?G.notes.filter(n=>!n.st).length:0),fc=!failed&&miss===0&&!G.over,ap=fc&&j.great===0&&j.ok===0;
-  const gaugeOk=G.gauge?G.gauge.pass():true,clear=!failed&&gaugeOk,rk=clear?rankOf(acc,fc,false):'F';
+  const gaugeOk=G.gauge?G.gauge.pass():true,clear=!failed&&gaugeOk,rk=failed?'F':rankOf(acc,fc,false);
   const lamp=!clear?0:ap?4:fc?3:G.gauge&&G.gauge.hard?2:1,assist=G.gauge&&G.gauge.kind==='nofail';
   const key=recKey(),prev=S.rec&&S.rec[key]||{score:S.best[key]||0,lamp:-1},sc=Math.floor(G.score),isNew=sc>prev.score;
   if(!G.practice&&!G.demo){S.rec=S.rec||{};S.rec[key]={score:Math.max(sc,prev.score),acc:Math.max(acc,prev.acc||0),rank:isNew?rk:(prev.rank||rk),lamp:Math.max(lamp,prev.lamp??-1)};save()}
-  const st=$('#rSting');st.className='stinger'+(clear?ap?' ap':fc?' fc':'':' fail');st.textContent=clear?ap?'ALL PERFECT':fc?'FULL COMBO':'STAGE CLEAR':'STAGE FAILED';
+  const st=$('#rSting');st.className='stinger'+(clear?ap?' ap':fc?' fc':'':' fail');st.textContent=clear?ap?'ALL PERFECT':fc?'FULL COMBO':'STAGE CLEAR':failed?'STAGE FAILED':'NOT CLEARED';
   const rg=$('#rGrade');rg.className='rank';rg.textContent=rk;void rg.offsetWidth;setTimeout(()=>{rg.classList.add('go',rk[0]);bassHit()},380);
   $('#rName').textContent=song.name;
   $('#rScore').innerHTML=sc.toLocaleString()+(isNew?'<span class="rec">NEW RECORD</span>':'');
