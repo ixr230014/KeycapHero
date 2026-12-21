@@ -162,7 +162,7 @@ for(const el of document.querySelectorAll('.path'))el.addEventListener('click',e
 for(const el of document.querySelectorAll('.path'))el.addEventListener('keydown',e=>{if(e.target===el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopPropagation();el.click()}});
 let optFrom='#setup';function optClose(){show(optFrom);if(optFrom==='#setup'&&typeof updateControls==='function')updateControls()}
 $('#optsB').addEventListener('click',()=>{optFrom='#setup';show('#optP');tripStatus()});
-$('#hOpts').addEventListener('click',e=>{e.currentTarget.blur();const cur=['#setup','#results','#pause','#calibP','#nkroP'].find(p=>!$(p).hidden);if(!cur)return;if(cur==='#calibP'&&typeof calStop==='function')calStop();optFrom=cur==='#calibP'||cur==='#nkroP'?'#setup':cur;if(cur==='#pause')syncOpts();show('#optP');tripStatus()});
+$('#hOpts').addEventListener('click',e=>{e.currentTarget.blur();const cur=['#setup','#results','#pause','#calibP','#nkroP','#keysP'].find(p=>!$(p).hidden);if(!cur)return;if(cur==='#calibP'&&typeof calStop==='function')calStop();optFrom=cur==='#calibP'||cur==='#nkroP'||cur==='#keysP'?'#setup':cur;if(cur==='#pause')syncOpts();show('#optP');tripStatus()});
 $('#pOpts').addEventListener('click',()=>{if(state!=='pause')return;optFrom='#pause';syncOpts();show('#optP');tripStatus()});
 function tripStatus(){if(!B3o&&!b3Loading&&GFX()!=='low')initBG();const s=$('#tripStat');s.textContent=GFX()==='low'?'Off: Graphics is set to Low':B3o?(S.trip==='off'?'Running, kept calm':'Running'):BG_ERR?'Unavailable: '+BG_ERR:'Starting';s.style.color=B3o?'#7ff6ff':'#ff5a72'}
 

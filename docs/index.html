@@ -210,6 +210,8 @@ kbd.sp{min-width:150px;--c:#e9dfd4;font-weight:500;font-size:14px}
 @media(max-width:560px){.rTop{grid-template-columns:minmax(0,1fr)}.rGrid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:560px){.hud{gap:12px}.hud b{font-size:17px}.brand{font-size:17px}.opts{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.kslot{display:grid;justify-items:center;gap:4px;background:none;border:1px solid #3a342e;border-radius:10px;padding:8px 10px;color:#cfc6bb;cursor:pointer}.kslot.on{border-color:#7ff6ff;box-shadow:0 0 0 2px rgba(127,246,255,.35)}.kslot span{font-size:11px;opacity:.7}
 </style>
 </head>
 <body>
@@ -323,8 +325,8 @@ kbd.sp{min-width:150px;--c:#e9dfd4;font-weight:500;font-size:14px}
       <label for="vs">Effects volume <output id="vsO"></output><input type="range" id="vs" min="0" max="100" step="1"></label>
       <label for="lat">Audio latency offset <output id="latO"></output><input type="range" id="lat" min="-150" max="300" step="5"></label>
     </div>
-    <div class="opts"><label for="theme">Theme<select id="theme"></select></label><label for="vibe" hidden>Vibe<select id="vibe"><option value="auto">Auto: heavier songs get darker and staticky</option><option value="heavy">Always heavy</option><option value="normal">Never heavy</option></select></label><label for="layout">Fret keys<select id="layout"><option value="asdfgh">A S D F G H: one row</option><option value="awdfty">A W D F T Y: zigzag</option><option value="sdfjkl">S D F + J K L: two hands</option></select></label></div>
-    <div class="row"><button id="calib">Calibrate latency</button><button id="nkro">Key rollover test</button></div>
+    <div class="opts"><label for="theme">Theme<select id="theme"></select></label><label for="vibe" hidden>Vibe<select id="vibe"><option value="auto">Auto: heavier songs get darker and staticky</option><option value="heavy">Always heavy</option><option value="normal">Never heavy</option></select></label><label for="layout">Fret keys<select id="layout"><option value="sdfjkl">S D F + J K L: two hands</option><option value="asdfgh">A S D F G H: one row</option><option value="awdfty">A W D F T Y: zigzag</option><option value="custom">Custom</option></select></label></div>
+    <div class="row"><button id="keysB">Fret keys</button><button id="calib">Calibrate latency</button><button id="nkro">Key rollover test</button></div>
     <div class="keys" id="keysRow" aria-hidden="true"></div>
     <div class="row"><button id="optBack" class="primary">Back</button></div>
   </section>
@@ -335,6 +337,14 @@ kbd.sp{min-width:150px;--c:#e9dfd4;font-weight:500;font-size:14px}
     <div class="opts"><label for="pVm">Music volume <output id="pVmO"></output><input type="range" id="pVm" min="0" max="100" step="1"></label><label for="pVs">Effects volume <output id="pVsO"></output><input type="range" id="pVs" min="0" max="100" step="1"></label><label for="pLat">Audio offset <output id="pLatO"></output><input type="range" id="pLat" min="-150" max="300" step="5"></label></div>
     <div class="seg" id="pDiffs" role="group" aria-label="Difficulty, restarts the song"><button data-d="easy">Easy</button><button data-d="medium">Medium</button><button data-d="hard">Hard</button><button data-d="expert">Expert</button></div>
     <div class="hint">Changing difficulty restarts the song.</div>
+  </section>
+
+  <section id="keysP" class="panel" hidden>
+    <h2 id="kpHead">Fret keys</h2>
+    <div id="kpAsk"><p>Is S D F + J K L (one hand on each side of the keyboard) fine for the six lanes?</p>
+      <div class="row"><button id="kpYes" class="primary">Yes, use S D F J K L</button><button id="kpNo">No, set my own keys</button></div></div>
+    <div id="kpEdit" hidden><p id="kpMsg"></p><div class="keys" id="kpSlots"></div>
+      <div class="row"><button id="kpReset">Reset to S D F J K L</button><button id="kpDone" class="primary">Done</button></div></div>
   </section>
 
   <section id="nkroP" class="panel" hidden>
@@ -384,7 +394,7 @@ const rankOf=(acc,fc,failed)=>failed?'F':acc>=.99&&fc?'S+':RANKS.find(r=>acc>=r[
 const LEAD=2.4;
 const GMIN=.3;
 
-let S={splitPart:'auto',aiPart:'mh',diff:'medium',speed:1.1,lat:0,mode:'tap',focus:'guitar',inst:'guitar',tabPart:'best',splitM:'auto',nudge:0,best:{}};
+let S={splitPart:'auto',aiPart:'mh',diff:'medium',speed:1.1,lat:0,layout:'sdfjkl',mode:'tap',focus:'guitar',inst:'guitar',tabPart:'best',splitM:'auto',nudge:0,best:{}};
 try{Object.assign(S,JSON.parse(localStorage.getItem('kh-settings')||'{}'))}catch(e){}
 S.mode='tap';if(!(S.sv>=4)){if(S.focus!=='tab')S.focus='split';S.sv=4}
 if(!(S.sv>=5)){S.splitPart='auto';S.sv=5}
@@ -1261,7 +1271,7 @@ const getCtx=()=>{if(!ctx){ctx=new (window.AudioContext||window.webkitAudioConte
 
 const setStatus=(m,p)=>{$('#status').textContent=m;if(p!=null)$('#bar i').style.width=(p*100).toFixed(1)+'%'};
 const fmtT=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
-const show=id=>{for(const p of ['#setup','#pause','#results','#calibP','#optP','#nkroP'])$(p).hidden=p!==id;{const ho=document.getElementById('hOpts');if(ho)ho.hidden=!id||id==='#optP'}if(id==='#results'||id==='#setup'){const tb=document.getElementById('tbar');if(tb)tb.hidden=true}if(id==='#results'){$('#plNextB').hidden=!(PL&&(S.pl||[])[PL.i+1]);const e=song&&libFind(song.name);if(e){e.plays=(e.plays||0)+1;libSave()}}if(id==='#setup')setTimeout(()=>{try{libRender();onArt()}catch(e){}},0)};
+const show=id=>{for(const p of ['#setup','#pause','#results','#calibP','#optP','#nkroP','#keysP'])$(p).hidden=p!==id;{const ho=document.getElementById('hOpts');if(ho)ho.hidden=!id||id==='#optP'}if(id==='#results'||id==='#setup'){const tb=document.getElementById('tbar');if(tb)tb.hidden=true}if(id==='#results'){$('#plNextB').hidden=!(PL&&(S.pl||[])[PL.i+1]);const e=song&&libFind(song.name);if(e){e.plays=(e.plays||0)+1;libSave()}}if(id==='#setup')setTimeout(()=>{try{libRender();onArt()}catch(e){}},0)};
 
 async function loadBuffer(buf,name){
   if(window.MP&&MP.onLoad)MP.onLoad(buf,name);/*MP: keep the original bytes for sharing*/
@@ -2563,7 +2573,7 @@ for(const el of document.querySelectorAll('.path'))el.addEventListener('click',e
 for(const el of document.querySelectorAll('.path'))el.addEventListener('keydown',e=>{if(e.target===el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopPropagation();el.click()}});
 let optFrom='#setup';function optClose(){show(optFrom);if(optFrom==='#setup'&&typeof updateControls==='function')updateControls()}
 $('#optsB').addEventListener('click',()=>{optFrom='#setup';show('#optP');tripStatus()});
-$('#hOpts').addEventListener('click',e=>{e.currentTarget.blur();const cur=['#setup','#results','#pause','#calibP','#nkroP'].find(p=>!$(p).hidden);if(!cur)return;if(cur==='#calibP'&&typeof calStop==='function')calStop();optFrom=cur==='#calibP'||cur==='#nkroP'?'#setup':cur;if(cur==='#pause')syncOpts();show('#optP');tripStatus()});
+$('#hOpts').addEventListener('click',e=>{e.currentTarget.blur();const cur=['#setup','#results','#pause','#calibP','#nkroP','#keysP'].find(p=>!$(p).hidden);if(!cur)return;if(cur==='#calibP'&&typeof calStop==='function')calStop();optFrom=cur==='#calibP'||cur==='#nkroP'||cur==='#keysP'?'#setup':cur;if(cur==='#pause')syncOpts();show('#optP');tripStatus()});
 $('#pOpts').addEventListener('click',()=>{if(state!=='pause')return;optFrom='#pause';syncOpts();show('#optP');tripStatus()});
 function tripStatus(){if(!B3o&&!b3Loading&&GFX()!=='low')initBG();const s=$('#tripStat');s.textContent=GFX()==='low'?'Off: Graphics is set to Low':B3o?(S.trip==='off'?'Running, kept calm':'Running'):BG_ERR?'Unavailable: '+BG_ERR:'Starting';s.style.color=B3o?'#7ff6ff':'#ff5a72'}
 
@@ -2605,15 +2615,38 @@ function calStart(){calStop();const c=getCtx();c.resume();const bp=.6,t0=c.curre
 function calTap(ts){if(!CAL)return;const t=audioClock(ts);let b=null;for(const c of CAL.clicks.slice(4))if(!b||Math.abs(c-t)<Math.abs(b-t))b=c;if(b!=null&&Math.abs(t-b)<.25)CAL.taps.push(t-b)}
 function calEnd(){const d=CAL.taps.sort((a,b)=>a-b);CAL=null;$('#cGo').disabled=false;$('#cCancel').hidden=true;$('#cBeat').classList.remove('on');
   if(d.length<8){$('#cMsg').textContent=`Only ${d.length} taps landed near the clicks. Try again and tap every click.`;return}
-  const med=d[d.length>>1]*1000,spread=(d[Math.floor(d.length*.8)]-d[Math.floor(d.length*.2)])*1000;S.lat=Math.max(-150,Math.min(300,Math.round(med/5)*5));save();syncOpts();
+  const med=d[d.length>>1]*1000,spread=(d[Math.floor(d.length*.8)]-d[Math.floor(d.length*.2)])*1000;S.lat=Math.max(-150,Math.min(300,Math.round(med/5)*5));S.calDone=1;save();syncOpts();
   $('#cMsg').textContent=`Your taps land ${med>=0?'+':''}${Math.round(med)} ms from the click (spread ${Math.round(spread)} ms). Offset set to ${S.lat} ms.`}
 $('#calib').addEventListener('click',()=>{if(state==='play')return;calStop();state=state==='idle'||state==='ready'?state:state;show('#calibP');$('#cMsg').textContent='Press any fret key on every click. 16 clicks; the first 4 are a count-in.'});
 $('#cGo').addEventListener('click',calStart);
 // fret layouts: one row is easy to read but cheap membrane keyboards often drop keys when a whole row is held
 const LAYOUTS={asdfgh:'ASDFGH',awdfty:'AWDFTY',sdfjkl:'SDFJKL'},LCV=['--a','--s','--d','--f','--g','--h'];
-function applyLayout(){const s=LAYOUTS[S.layout]||LAYOUTS.asdfgh;LANES.forEach((l,i)=>{l.k=s[i];l.code='Key'+s[i]});held.clear();
-  $('#keysRow').innerHTML=LANES.map((l,i)=>`<kbd style="--c:var(${LCV[i]})">${l.k}</kbd>`).join('');$('#layout').value=S.layout||'asdfgh';if(typeof setMode==='function')setMode('tap')}
-$('#layout').addEventListener('change',()=>{S.layout=$('#layout').value;save();applyLayout()});
+const PUNC={Semicolon:';',Comma:',',Period:'.',Slash:'/',Quote:"'",BracketLeft:'[',BracketRight:']',Minus:'-',Equal:'=',Backquote:'`',Backslash:'\\'};
+const keyOk=c=>/^(Key[A-Z]|Digit\d|Semicolon|Comma|Period|Slash|Quote|BracketLeft|BracketRight|Backquote|Backslash)$/.test(c);
+const keyLbl=c=>PUNC[c]||c.replace(/^Key|^Digit/,'');
+const layoutCodes=()=>S.layout==='custom'&&Array.isArray(S.keys)&&S.keys.length===6&&S.keys.every(keyOk)&&new Set(S.keys).size===6?S.keys:[...(LAYOUTS[S.layout]||LAYOUTS.sdfjkl)].map(c=>'Key'+c);
+function applyLayout(){const cs=layoutCodes();if(S.layout==='custom'&&cs!==S.keys)S.layout='sdfjkl';LANES.forEach((l,i)=>{l.k=keyLbl(cs[i]);l.code=cs[i]});held.clear();
+  $('#keysRow').innerHTML=LANES.map((l,i)=>`<kbd style="--c:var(${LCV[i]})">${l.k}</kbd>`).join('');
+  const sel=$('#layout');sel.value=S.layout==='custom'?'custom':LAYOUTS[S.layout]?S.layout:'sdfjkl';if(typeof setMode==='function')setMode('tap')}
+$('#layout').addEventListener('change',()=>{const v=$('#layout').value;if(v==='custom'){S.keys=layoutCodes().slice();S.layout='custom';save();applyLayout();keysOpen(false);return}S.layout=v;save();applyLayout()});
+/* fret key editor + first-launch prompt. S.keys holds 6 codes when S.layout is 'custom' */
+let KP={first:false,sel:-1};
+function keysDraw(){const cs=layoutCodes();$('#kpSlots').innerHTML=cs.map((c,i)=>`<button class="kslot${KP.sel===i?' on':''}" data-i="${i}" style="--c:var(${LCV[i]})"><kbd style="--c:var(${LCV[i]})">${KP.sel===i?'?':keyLbl(c)}</kbd><span>Lane ${i+1}</span></button>`).join('');
+  $('#kpMsg').textContent=KP.sel>=0?'Press the key for lane '+(KP.sel+1)+'. Esc cancels.':'Click a lane, then press the key you want. Letters, digits and ; , . / \' [ ] are allowed; Space, Shift and Esc are reserved.'}
+function keysOpen(first){KP={first:!!first,sel:-1};$('#kpAsk').hidden=!first;$('#kpEdit').hidden=!!first;keysDraw();show('#keysP')}
+function keysFinish(){KP.sel=-1;if(KP.first){KP.first=false;S.keysAsked=1;save();firstRunCal();return}show('#optP')}
+$('#kpYes').addEventListener('click',()=>{S.layout='sdfjkl';S.keysAsked=1;save();applyLayout();KP.first=false;firstRunCal()});
+$('#kpNo').addEventListener('click',()=>{S.keysAsked=1;if(S.layout!=='custom'){S.keys=layoutCodes().slice();S.layout='custom';save();applyLayout()}$('#kpAsk').hidden=true;$('#kpEdit').hidden=false;keysDraw()});
+$('#kpSlots').addEventListener('click',e=>{const b=e.target.closest('.kslot');if(!b)return;KP.sel=+b.dataset.i;keysDraw()});
+$('#kpDone').addEventListener('click',keysFinish);
+$('#kpReset').addEventListener('click',()=>{S.layout='sdfjkl';delete S.keys;save();applyLayout();KP.sel=-1;keysDraw()});
+$('#keysB').addEventListener('click',()=>{optFrom='#setup';keysOpen(false)});
+addEventListener('keydown',e=>{if($('#keysP').hidden)return;
+  if(e.code==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(KP.sel>=0){KP.sel=-1;keysDraw()}else if(!KP.first)keysFinish();return}
+  if(KP.sel<0||e.repeat)return;e.preventDefault();e.stopImmediatePropagation();
+  if(!keyOk(e.code)){$('#kpMsg').textContent=(e.code==='Space'||/Shift|Escape/.test(e.code)?'That key is reserved. ':'That key is not supported. ')+'Press another key for lane '+(KP.sel+1)+'.';return}
+  const cs=layoutCodes().slice(),dup=cs.indexOf(e.code);if(dup>=0&&dup!==KP.sel)[cs[dup],cs[KP.sel]]=[cs[KP.sel],cs[dup]];else cs[KP.sel]=e.code;
+  S.keys=cs;S.layout='custom';save();applyLayout();KP.sel=-1;keysDraw()},true);
 const NK={held:new Set(),max:0};
 function nkDraw(){$('#nkRows').innerHTML=Object.entries(LAYOUTS).map(([id,s])=>{const on=[...s].filter(c=>NK.held.has('Key'+c)).length;
   return `<div class="nk${on===6?' full':''}"><span>${s.split('').join(' ')}${on?' · '+on+'/6':''}</span>${[...s].map(c=>`<kbd class="${NK.held.has('Key'+c)?'on':''}">${c}</kbd>`).join('')}</div>`}).join('');
@@ -2624,11 +2657,11 @@ addEventListener('keydown',e=>{if($('#nkroP').hidden||!/^Key[A-Z]$/.test(e.code)
 addEventListener('keyup',e=>{if($('#nkroP').hidden)return;NK.held.delete(e.code);nkDraw()},true);
 addEventListener('blur',()=>{NK.held.clear();if(!$('#nkroP').hidden)nkDraw()});
 
-$('#cDone').addEventListener('click',()=>{calStop();show('#optP')});
+$('#cDone').addEventListener('click',()=>{calStop();show(CALAUTO?'#setup':'#optP');CALAUTO=false});
 $('#cCancel').addEventListener('click',()=>{calStop();$('#cMsg').textContent='Calibration cancelled. Your offset was not changed.'});
 $('#optBack').addEventListener('click',optClose);
 addEventListener('keydown',e=>{if(e.code==='Escape'&&!$('#optP').hidden){e.preventDefault();e.stopImmediatePropagation();optClose()}},true);
-addEventListener('keydown',e=>{if(e.code==='Escape'&&!$('#calibP').hidden){e.preventDefault();e.stopImmediatePropagation();calStop();show('#optP')}},true);
+addEventListener('keydown',e=>{if(e.code==='Escape'&&!$('#calibP').hidden){e.preventDefault();e.stopImmediatePropagation();calStop();show(CALAUTO?'#setup':'#optP');CALAUTO=false}},true);
 addEventListener('keydown',e=>{if(!$('#calibP').hidden&&CAL&&!e.repeat&&(e.code==='Space'||LANES.some(l=>l.code===e.code))){e.preventDefault();e.stopImmediatePropagation();calTap(e.timeStamp)}},true);
 /* long jobs: stage names, time left, cancel */
 let JOB=null;
@@ -2636,7 +2669,13 @@ function jobStart(){JOB={t0:performance.now(),cancel:false};$('#jobRow').hidden=
 function jobEnd(){if(JOB&&JOB.worker)try{JOB.worker.terminate()}catch(e){}JOB=null;$('#jobRow').hidden=true}
 function jobChk(p){if(!JOB)return;if(JOB.cancel)throw new Error('cancelled');if(p>.03&&p<1){const el=(performance.now()-JOB.t0)/1000,left=el*(1-p)/p;$('#eta').textContent=left>90?`about ${Math.round(left/60)} min left`:`about ${Math.max(5,Math.round(left/5)*5)} s left`}}
 $('#cancelJob').addEventListener('click',()=>{if(JOB){JOB.cancel=true;$('#eta').textContent='Cancelling…'}});
-const boot=d=>{if(d&&d.S)Object.assign(S,d.S);applyLayout();diffBtns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.d===S.diff));setMode(S.mode==='tap'?'tap':'strum');setInst(S.inst==='drums'?'drums':'guitar');updateControls();syncOpts();requestAnimationFrame(loop)};
+/* first launch: ask about the fret keys, then offer latency calibration once. Browsers need a click to start audio, so the panel opens and Start does the rest. Stored in localStorage with the other settings. */
+let CALAUTO=false;
+const calFresh=()=>!(S.calDone||S.calSeen||S.lat||Object.keys(S.best||{}).length);
+function firstRun(){if(state==='play')return;if(!S.keysAsked&&calFresh())keysOpen(true);else firstRunCal()}
+function firstRunCal(){if(state==='play'||!calFresh()){show('#setup');return}S.calSeen=1;save();CALAUTO=true;show('#calibP');
+  $('#cMsg').textContent='First launch: calibrate input latency. Press Start, then tap any fret key on every click (16 clicks, the first 4 are a count-in). Back skips; Options has it later.'}
+const boot=d=>{if(d&&d.S)Object.assign(S,d.S);applyLayout();diffBtns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.d===S.diff));setMode(S.mode==='tap'?'tap':'strum');setInst(S.inst==='drums'?'drums':'guitar');updateControls();syncOpts();requestAnimationFrame(loop);firstRun()};
 window.claude?.hot?.snapshot?.(()=>({S}));
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
 /* ---------- multiplayer bridge (mp.js) ---------- */

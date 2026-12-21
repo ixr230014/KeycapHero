@@ -23,9 +23,32 @@ $('#calib').addEventListener('click',()=>{if(state==='play')return;calStop();sta
 $('#cGo').addEventListener('click',calStart);
 // fret layouts: one row is easy to read but cheap membrane keyboards often drop keys when a whole row is held
 const LAYOUTS={asdfgh:'ASDFGH',awdfty:'AWDFTY',sdfjkl:'SDFJKL'},LCV=['--a','--s','--d','--f','--g','--h'];
-function applyLayout(){const s=LAYOUTS[S.layout]||LAYOUTS.sdfjkl;LANES.forEach((l,i)=>{l.k=s[i];l.code='Key'+s[i]});held.clear();
-  $('#keysRow').innerHTML=LANES.map((l,i)=>`<kbd style="--c:var(${LCV[i]})">${l.k}</kbd>`).join('');$('#layout').value=LAYOUTS[S.layout]?S.layout:'sdfjkl';if(typeof setMode==='function')setMode('tap')}
-$('#layout').addEventListener('change',()=>{S.layout=$('#layout').value;save();applyLayout()});
+const PUNC={Semicolon:';',Comma:',',Period:'.',Slash:'/',Quote:"'",BracketLeft:'[',BracketRight:']',Minus:'-',Equal:'=',Backquote:'`',Backslash:'\\'};
+const keyOk=c=>/^(Key[A-Z]|Digit\d|Semicolon|Comma|Period|Slash|Quote|BracketLeft|BracketRight|Backquote|Backslash)$/.test(c);
+const keyLbl=c=>PUNC[c]||c.replace(/^Key|^Digit/,'');
+const layoutCodes=()=>S.layout==='custom'&&Array.isArray(S.keys)&&S.keys.length===6&&S.keys.every(keyOk)&&new Set(S.keys).size===6?S.keys:[...(LAYOUTS[S.layout]||LAYOUTS.sdfjkl)].map(c=>'Key'+c);
+function applyLayout(){const cs=layoutCodes();if(S.layout==='custom'&&cs!==S.keys)S.layout='sdfjkl';LANES.forEach((l,i)=>{l.k=keyLbl(cs[i]);l.code=cs[i]});held.clear();
+  $('#keysRow').innerHTML=LANES.map((l,i)=>`<kbd style="--c:var(${LCV[i]})">${l.k}</kbd>`).join('');
+  const sel=$('#layout');sel.value=S.layout==='custom'?'custom':LAYOUTS[S.layout]?S.layout:'sdfjkl';if(typeof setMode==='function')setMode('tap')}
+$('#layout').addEventListener('change',()=>{const v=$('#layout').value;if(v==='custom'){S.keys=layoutCodes().slice();S.layout='custom';save();applyLayout();keysOpen(false);return}S.layout=v;save();applyLayout()});
+/* fret key editor + first-launch prompt. S.keys holds 6 codes when S.layout is 'custom' */
+let KP={first:false,sel:-1};
+function keysDraw(){const cs=layoutCodes();$('#kpSlots').innerHTML=cs.map((c,i)=>`<button class="kslot${KP.sel===i?' on':''}" data-i="${i}" style="--c:var(${LCV[i]})"><kbd style="--c:var(${LCV[i]})">${KP.sel===i?'?':keyLbl(c)}</kbd><span>Lane ${i+1}</span></button>`).join('');
+  $('#kpMsg').textContent=KP.sel>=0?'Press the key for lane '+(KP.sel+1)+'. Esc cancels.':'Click a lane, then press the key you want. Letters, digits and ; , . / \' [ ] are allowed; Space, Shift and Esc are reserved.'}
+function keysOpen(first){KP={first:!!first,sel:-1};$('#kpAsk').hidden=!first;$('#kpEdit').hidden=!!first;keysDraw();show('#keysP')}
+function keysFinish(){KP.sel=-1;if(KP.first){KP.first=false;S.keysAsked=1;save();firstRunCal();return}show('#optP')}
+$('#kpYes').addEventListener('click',()=>{S.layout='sdfjkl';S.keysAsked=1;save();applyLayout();KP.first=false;firstRunCal()});
+$('#kpNo').addEventListener('click',()=>{S.keysAsked=1;if(S.layout!=='custom'){S.keys=layoutCodes().slice();S.layout='custom';save();applyLayout()}$('#kpAsk').hidden=true;$('#kpEdit').hidden=false;keysDraw()});
+$('#kpSlots').addEventListener('click',e=>{const b=e.target.closest('.kslot');if(!b)return;KP.sel=+b.dataset.i;keysDraw()});
+$('#kpDone').addEventListener('click',keysFinish);
+$('#kpReset').addEventListener('click',()=>{S.layout='sdfjkl';delete S.keys;save();applyLayout();KP.sel=-1;keysDraw()});
+$('#keysB').addEventListener('click',()=>{optFrom='#setup';keysOpen(false)});
+addEventListener('keydown',e=>{if($('#keysP').hidden)return;
+  if(e.code==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(KP.sel>=0){KP.sel=-1;keysDraw()}else if(!KP.first)keysFinish();return}
+  if(KP.sel<0||e.repeat)return;e.preventDefault();e.stopImmediatePropagation();
+  if(!keyOk(e.code)){$('#kpMsg').textContent=(e.code==='Space'||/Shift|Escape/.test(e.code)?'That key is reserved. ':'That key is not supported. ')+'Press another key for lane '+(KP.sel+1)+'.';return}
+  const cs=layoutCodes().slice(),dup=cs.indexOf(e.code);if(dup>=0&&dup!==KP.sel)[cs[dup],cs[KP.sel]]=[cs[KP.sel],cs[dup]];else cs[KP.sel]=e.code;
+  S.keys=cs;S.layout='custom';save();applyLayout();KP.sel=-1;keysDraw()},true);
 const NK={held:new Set(),max:0};
 function nkDraw(){$('#nkRows').innerHTML=Object.entries(LAYOUTS).map(([id,s])=>{const on=[...s].filter(c=>NK.held.has('Key'+c)).length;
   return `<div class="nk${on===6?' full':''}"><span>${s.split('').join(' ')}${on?' · '+on+'/6':''}</span>${[...s].map(c=>`<kbd class="${NK.held.has('Key'+c)?'on':''}">${c}</kbd>`).join('')}</div>`}).join('');
@@ -48,11 +71,13 @@ function jobStart(){JOB={t0:performance.now(),cancel:false};$('#jobRow').hidden=
 function jobEnd(){if(JOB&&JOB.worker)try{JOB.worker.terminate()}catch(e){}JOB=null;$('#jobRow').hidden=true}
 function jobChk(p){if(!JOB)return;if(JOB.cancel)throw new Error('cancelled');if(p>.03&&p<1){const el=(performance.now()-JOB.t0)/1000,left=el*(1-p)/p;$('#eta').textContent=left>90?`about ${Math.round(left/60)} min left`:`about ${Math.max(5,Math.round(left/5)*5)} s left`}}
 $('#cancelJob').addEventListener('click',()=>{if(JOB){JOB.cancel=true;$('#eta').textContent='Cancelling…'}});
-/* first launch: offer latency calibration once. Browsers need a click to start audio, so the panel opens and Start does the rest. Stored in localStorage with the other settings. */
+/* first launch: ask about the fret keys, then offer latency calibration once. Browsers need a click to start audio, so the panel opens and Start does the rest. Stored in localStorage with the other settings. */
 let CALAUTO=false;
-function firstRunCal(){if(S.calDone||S.calSeen||S.lat||Object.keys(S.best||{}).length||state==='play')return;S.calSeen=1;save();CALAUTO=true;show('#calibP');
+const calFresh=()=>!(S.calDone||S.calSeen||S.lat||Object.keys(S.best||{}).length);
+function firstRun(){if(state==='play')return;if(!S.keysAsked&&calFresh())keysOpen(true);else firstRunCal()}
+function firstRunCal(){if(state==='play'||!calFresh()){show('#setup');return}S.calSeen=1;save();CALAUTO=true;show('#calibP');
   $('#cMsg').textContent='First launch: calibrate input latency. Press Start, then tap any fret key on every click (16 clicks, the first 4 are a count-in). Back skips; Options has it later.'}
-const boot=d=>{if(d&&d.S)Object.assign(S,d.S);applyLayout();diffBtns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.d===S.diff));setMode(S.mode==='tap'?'tap':'strum');setInst(S.inst==='drums'?'drums':'guitar');updateControls();syncOpts();requestAnimationFrame(loop);firstRunCal()};
+const boot=d=>{if(d&&d.S)Object.assign(S,d.S);applyLayout();diffBtns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.d===S.diff));setMode(S.mode==='tap'?'tap':'strum');setInst(S.inst==='drums'?'drums':'guitar');updateControls();syncOpts();requestAnimationFrame(loop);firstRun()};
 window.claude?.hot?.snapshot?.(()=>({S}));
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
 window.__kh={get song(){return song},tabReel:(...a)=>tabReel(...a),tabSource:(...a)=>tabSource(...a),fromSource:(...a)=>fromSource(...a),get TABo(){return TAB},splitPar:(...a)=>splitPar(...a),splitWorker:(...a)=>splitWorker(...a),quickAuto:()=>quickAuto(),reelChart:(sp,d)=>reelChart(sp,d),qDone:()=>!qRun,sfx:{miss:()=>sfxMiss(),on:()=>sfxSurge(),off:()=>sfxSurgeEnd()},sections,markSurge,surgeGo,finish:f=>finish(f),get G(){return G},get chart(){return chart},get A(){return A},get state(){return state},buildChart,held,strum,drumHit,aiChart,splitChart,stemEvents,flowSnap,runSplit,transcribe,aiSource,setMode,analyze,audioDrumChart,tabDrumChart,makeDemo,tabExtract,tabAlign,tabChart,fromSource,get TAB(){return TAB},songTime:()=>songTime(),

@@ -123,8 +123,8 @@
       <label for="vs">Effects volume <output id="vsO"></output><input type="range" id="vs" min="0" max="100" step="1"></label>
       <label for="lat">Audio latency offset <output id="latO"></output><input type="range" id="lat" min="-150" max="300" step="5"></label>
     </div>
-    <div class="opts"><label for="theme">Theme<select id="theme"></select></label><label for="vibe" hidden>Vibe<select id="vibe"><option value="auto">Auto: heavier songs get darker and staticky</option><option value="heavy">Always heavy</option><option value="normal">Never heavy</option></select></label><label for="layout">Fret keys<select id="layout"><option value="sdfjkl">S D F + J K L: two hands</option><option value="asdfgh">A S D F G H: one row</option><option value="awdfty">A W D F T Y: zigzag</option></select></label></div>
-    <div class="row"><button id="calib">Calibrate latency</button><button id="nkro">Key rollover test</button></div>
+    <div class="opts"><label for="theme">Theme<select id="theme"></select></label><label for="vibe" hidden>Vibe<select id="vibe"><option value="auto">Auto: heavier songs get darker and staticky</option><option value="heavy">Always heavy</option><option value="normal">Never heavy</option></select></label><label for="layout">Fret keys<select id="layout"><option value="sdfjkl">S D F + J K L: two hands</option><option value="asdfgh">A S D F G H: one row</option><option value="awdfty">A W D F T Y: zigzag</option><option value="custom">Custom</option></select></label></div>
+    <div class="row"><button id="keysB">Fret keys</button><button id="calib">Calibrate latency</button><button id="nkro">Key rollover test</button></div>
     <div class="keys" id="keysRow" aria-hidden="true"></div>
     <div class="row"><button id="optBack" class="primary">Back</button></div>
   </section>
@@ -135,6 +135,14 @@
     <div class="opts"><label for="pVm">Music volume <output id="pVmO"></output><input type="range" id="pVm" min="0" max="100" step="1"></label><label for="pVs">Effects volume <output id="pVsO"></output><input type="range" id="pVs" min="0" max="100" step="1"></label><label for="pLat">Audio offset <output id="pLatO"></output><input type="range" id="pLat" min="-150" max="300" step="5"></label></div>
     <div class="seg" id="pDiffs" role="group" aria-label="Difficulty, restarts the song"><button data-d="easy">Easy</button><button data-d="medium">Medium</button><button data-d="hard">Hard</button><button data-d="expert">Expert</button></div>
     <div class="hint">Changing difficulty restarts the song.</div>
+  </section>
+
+  <section id="keysP" class="panel" hidden>
+    <h2 id="kpHead">Fret keys</h2>
+    <div id="kpAsk"><p>Is S D F + J K L (one hand on each side of the keyboard) fine for the six lanes?</p>
+      <div class="row"><button id="kpYes" class="primary">Yes, use S D F J K L</button><button id="kpNo">No, set my own keys</button></div></div>
+    <div id="kpEdit" hidden><p id="kpMsg"></p><div class="keys" id="kpSlots"></div>
+      <div class="row"><button id="kpReset">Reset to S D F J K L</button><button id="kpDone" class="primary">Done</button></div></div>
   </section>
 
   <section id="nkroP" class="panel" hidden>

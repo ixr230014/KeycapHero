@@ -195,3 +195,5 @@ kbd.sp{min-width:150px;--c:#e9dfd4;font-weight:500;font-size:14px}
 @media(max-width:560px){.rTop{grid-template-columns:minmax(0,1fr)}.rGrid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:560px){.hud{gap:12px}.hud b{font-size:17px}.brand{font-size:17px}.opts{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.kslot{display:grid;justify-items:center;gap:4px;background:none;border:1px solid #3a342e;border-radius:10px;padding:8px 10px;color:#cfc6bb;cursor:pointer}.kslot.on{border-color:#7ff6ff;box-shadow:0 0 0 2px rgba(127,246,255,.35)}.kslot span{font-size:11px;opacity:.7}
