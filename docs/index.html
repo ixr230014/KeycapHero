@@ -1473,7 +1473,7 @@ function start(at){
   const t0=typeof at==='number'?Math.max(at,c.currentTime+.05):c.currentTime+LEAD;src.start(t0);/*MP: at = synced start*/
   const dg=c.createGain();dg.gain.value=0;dg.connect(an);const dsrc=[];for(const k of dropStems()){const s=c.createBufferSource();s.buffer=song.cs[k];s.connect(dg);s.start(t0);dsrc.push(s)}
   const Lm=chart.lanes,mir=false;markSurge(chart);
-  G={notes:chart.notes.map((n,ix)=>({...n,ix,lanes:mir?n.lanes.map(l=>Lm-1-l).sort((a,b)=>a-b):n.lanes,st:0})),gauge:mkGauge(S.gauge||'clear',chart.notes.length),next:0,t0,src,score:0,streak:0,best:0,
+  G={notes:chart.notes.map((n,ix)=>({...n,ix,lanes:mir?n.lanes.map(l=>Lm-1-l).sort((a,b)=>a-b):n.lanes,st:0})),mines:[],gauge:mkGauge(S.gauge||'clear',chart.notes.length),next:0,t0,src,score:0,streak:0,best:0,
      j:{critical:0,perfect:0,great:0,ok:0,miss:0},w:0,offs:[],ms:0,over:0,holds:[],sparks:[],pops:[],lastT:-LEAD,stopped:false,dg,dsrc,dOut:false,se:0,son:false,spP:{},surges:0,secI:-1,mu:10,muT:0,muFx:0};
   G.ref=songRef(G.notes);if(DEMO&&!PRAC)demoSetup();try{cpuSetup()}catch(e){console.warn('cpu',e);BAND.p=BAND.p.filter(p=>!p.cpu)}
   src.onended=()=>{if(G&&G.src===src&&!G.stopped&&state==='play')finish()};
@@ -1500,7 +1500,7 @@ function strum(ts,key){
   const tap=key!=null;if(!tap)spaceFx=1;const t=songTime(ts),hs=heldLanes();let tg=null;
   for(let i=G.next;i<G.notes.length;i++){const n=G.notes[i];if(n.t-t>WIN.ok)break;
     if(!n.st&&Math.abs(n.t-t)<=WIN.ok&&(tap?tapMatch(n.lanes,hs,key):fretsMatch(n.lanes,hs))&&(!tg||Math.abs(n.t-t)<Math.abs(tg.t-t)))tg=n}
-  if(!tg){if(tap){strayTap(t,key);return}G.over++;breakStreak();pop('Overstrum','#8f8073');return}
+  if(!tg){if(tap){if(mineHit(t,key))return;strayTap(t,key);return}G.over++;breakStreak();pop('Overstrum','#8f8073');return}
   judgeHit(tg,t);
 }
 function judgeHit(tg,t){
@@ -1521,7 +1521,7 @@ function drumHit(ts,l){
   for(let i=G.next;i<G.notes.length;i++){const n=G.notes[i];if(n.t-t>WIN.ok)break;
     if(!n.st&&n.lanes[0]===l&&Math.abs(n.t-t)<=WIN.ok&&(!tg||Math.abs(n.t-t)<Math.abs(tg.t-t)))tg=n}
   if(tg){judgeHit(tg,t);return}
-  strayTap(t,l);
+  if(mineHit(t,l))return;strayTap(t,l);
 }
 // a tap that matches no note: breaks the streak and the full combo, drains the gauge a little.
 // Not penalised: a key that belongs to a chord still being pressed, or to a note hit a moment ago (chord keys landing a few ms apart)
@@ -1532,6 +1532,8 @@ function strayTap(t,l){
   G.over++;G.stray=(G.stray||0)+1;G.hurt=Math.min(1,(G.hurt||0)+.6);breakStreak();sfxMiss();muAdd(-8*Math.max(.55,Math.min(1,(G.ref||3)/4)));pop('OVERHIT','#ff5a72');gaugeHit('stray');
 }
 function breakStreak(){G.streak=0}
+// mines (battle mode attacks from a bandmate): notes you must not hit. Pressing a mine's lane near it costs points and the streak
+function mineHit(t,l){if(!G||!G.mines)return false;for(const m of G.mines){if(!m.st&&m.l===l&&Math.abs(m.t-t)<=.075){m.st=1;G.mineHits=(G.mineHits||0)+1;breakStreak();G.score=Math.max(0,G.score-400);muAdd(-10);pop('MINE','#ff4fd8');gaugeHit('stray');return true}}return false}
 function update(t){
   if(G.practice&&pracTick(t))return;
   cpuTick(t);if(G.demo)demoTick(t);
@@ -1587,7 +1589,7 @@ function drawHist(){const c=$('#hist'),w=c.clientWidth||300,h=110,d=devicePixelR
   x.fillStyle='#0e1216';x.fillRect(0,0,w,h);x.strokeStyle='rgba(127,246,255,.25)';x.beginPath();x.moveTo(w/2,4);x.lineTo(w/2,h-16);x.stroke();
   for(let i=0;i<B;i++){const ms=i*10-135+5,a=Math.abs(ms);x.fillStyle=a<=22?JCOL.critical:a<=45?JCOL.perfect:a<=90?JCOL.great:JCOL.ok;const bh=(h-24)*bins[i]/m;x.fillRect(i*w/B+1,h-16-bh,w/B-2,bh)}
   x.fillStyle='#9aa4ae';x.font="12px 'Share Tech Mono',monospace";x.textAlign='left';x.fillText('FAST −135',4,h-3);x.textAlign='right';x.fillText('+135 SLOW',w-4,h-3);x.textAlign='center';x.fillText('0',w/2,h-3)}
-function pause(){if(state!=='play'||(window.MP&&MP.inSong))return;/*MP: no pause in a band song*/G.pauseT=songTime();ctx.suspend();state='pause';show('#pause')}
+function pause(){if(state!=='play'||(window.MP&&MP.inSong&&!MP.vPause))return;/*MP: band songs pause only by a band vote*/G.pauseT=songTime();ctx.suspend();state='pause';show('#pause')}
 let cdCtx=null;function cdClick(when,hi){try{cdCtx=cdCtx||new (window.AudioContext||window.webkitAudioContext)();const c=cdCtx,o=c.createOscillator(),g=c.createGain(),t=c.currentTime+when;o.type='square';o.frequency.value=hi?1760:1175;
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.18*volC(S.vs),t+.003);g.gain.exponentialRampToValueAtTime(.001,t+.09);o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+.1)}catch(e){}}
 function resume(){if(state!=='pause'||G.resuming)return;G.resuming=true;show(null);document.activeElement?.blur?.();
@@ -2318,6 +2320,11 @@ function draw0(t,now){
       if(I>.2){const ph=T*6+dt*9+l,mo=.35*I*I;g2.save();g2.translate(x,p.y);g2.transform(1+.22*mo*Math.sin(ph),.12*mo*Math.sin(ph*1.3),.35*mo*Math.sin(ph*.7),1+.3*mo*Math.cos(ph*1.1)+.2*bp*mo,0,0);cap(0,0,w,l,LANES[l].k,false,al,false);g2.restore()}
       else cap(x,p.y,w,l,LANES[l].k,false,al,false)}
     if(n.sp!=null&&n.st!==2&&!(G.spP[n.sp]&&G.spP[n.sp].broke))spRim(n,p,al)}
+  // mines (battle attacks): dark spiked discs with a white cross, never hit them
+  if(G.mines&&G.mines.length)for(const m of G.mines){if(m.st)continue;const dt=m.t-t;if(dt<-.2||dt>lk)continue;const p=pr(dt);if(p.y>H+20)continue;
+    const x=laneX(m.l,p.s),r=geo.lw*.3*p.s,al=Math.min(1,(lk-dt)/(lk*.15));g2.globalAlpha=al;g2.fillStyle='#14161a';g2.strokeStyle='#ff4fd8';g2.lineWidth=Math.max(1.5,3*p.s);g2.beginPath();
+    for(let k=0;k<16;k++){const a=k*Math.PI/8+T*2,q=k%2?r*.62:r;g2.lineTo(x+Math.cos(a)*q,p.y+Math.sin(a)*q*.7)}g2.closePath();g2.fill();g2.stroke();
+    g2.strokeStyle='#fff';g2.lineWidth=Math.max(1.2,2*p.s);g2.beginPath();g2.moveTo(x-r*.3,p.y-r*.21);g2.lineTo(x+r*.3,p.y+r*.21);g2.moveTo(x+r*.3,p.y-r*.21);g2.lineTo(x-r*.3,p.y+r*.21);g2.stroke();g2.globalAlpha=1}
   // lane cover (hides the far end of the highway)
   if(S.cover>0){const y0=geo.topY-4,y1=geo.topY+(geo.hitY-geo.topY)*S.cover/100,sOf=y=>1-.75*(geo.hitY-y)/(geo.hitY-geo.topY),s0=sOf(geo.topY),s1=sOf(y1),L2=geo.L;
     g2.fillStyle='#0b0d10';g2.beginPath();g2.moveTo(laneX(-.55,s0),y0);g2.lineTo(laneX(L2-.45,s0),y0);g2.lineTo(laneX(L2-.45,s1),y1);g2.lineTo(laneX(-.55,s1),y1);g2.closePath();g2.fill();
@@ -2702,7 +2709,7 @@ window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?
 /* ---------- multiplayer bridge (mp.js) ---------- */
 window.__khMP&&window.__khMP({get S(){return S},get A(){return A},get song(){return song},get chart(){return chart},set chart(v){chart=v},get state(){return state},set state(v){state=v},get G(){return G},set G(v){G=v},
   get TAB(){return TAB},get splitRun(){return splitRun},get aiRun(){return aiRun},get ctx(){return ctx},SPARTS,
-  getCtx,start,stopSong,finish,loadBuffer,rechart,hud,fmtT,effFocus,splitChart,tabChart,tabDrumChart,audioDrumChart,buildChart,trillify:typeof trillify==="function"?trillify:null,songTime:p=>songTime(p),held,strum,drumHit,reelChart:typeof reelChart==="function"?reelChart:null});
+  getCtx,start,stopSong,finish,pause,resume,sections:()=>sections(),loadBuffer,rechart,hud,fmtT,effFocus,splitChart,tabChart,tabDrumChart,audioDrumChart,buildChart,trillify:typeof trillify==="function"?trillify:null,songTime:p=>songTime(p),held,strum,drumHit,reelChart:typeof reelChart==="function"?reelChart:null});
 window.__kh={get song(){return song},tabReel:(...a)=>tabReel(...a),tabSource:(...a)=>tabSource(...a),fromSource:(...a)=>fromSource(...a),get TABo(){return TAB},splitPar:(...a)=>splitPar(...a),splitWorker:(...a)=>splitWorker(...a),quickAuto:()=>quickAuto(),reelChart:(sp,d)=>reelChart(sp,d),qDone:()=>!qRun,sfx:{miss:()=>sfxMiss(),on:()=>sfxSurge(),off:()=>sfxSurgeEnd()},sections,markSurge,surgeGo,finish:f=>finish(f),get G(){return G},get chart(){return chart},get A(){return A},get state(){return state},buildChart,held,strum,drumHit,aiChart,splitChart,stemEvents,flowSnap,runSplit,transcribe,aiSource,setMode,analyze,audioDrumChart,tabDrumChart,makeDemo,tabExtract,tabAlign,tabChart,fromSource,get TAB(){return TAB},songTime:()=>songTime(),
   band:{set(list){BAND.mp=!!(list&&list.length);BAND.p=(list||[]).map(q=>{const c=q.chart||{},ns=(c.notes||[]).map(n=>Array.isArray(n)?{t:n[0],lanes:n[1]||[],len:n[2]||0}:{t:n.t,lanes:n.lanes||[],len:n.len||0});return {id:q.id,name:q.name,part:q.part||'',lanes:c.lanes||q.lanes||5,notes:ns,fl:[0,0,0,0,0,0],mf:0,streak:0,score:0,mult:1,hit:0,miss:0,nx:0}})},
     judge(id,ix,j,st){const p=BAND.p.find(q=>q.id===id);if(!p)return;const n=p.notes[ix];if(n&&!n.j){n.j=j;if(j==='miss'){p.miss++;p.mf=1}else{p.hit++;for(const l of n.lanes)p.fl[l%6]=1}}if(st)this.stat(id,st)},

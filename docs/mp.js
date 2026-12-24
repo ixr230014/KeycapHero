@@ -8,7 +8,7 @@ window.__khMP=K=>{
 const APP='keycap-hero/band-v1',MAXP=4,LIVE_HZ=5;
 const q=new URLSearchParams(location.search);
 const BOT=q.get('bot')?{i:+(q.get('bi')||0),code:q.get('bot'),name:q.get('bn')||'Bot',diff:q.get('bd')||'medium',skill:Math.max(.3,Math.min(1,+(q.get('bs')||.85)))}:null;
-if(BOT)try{localStorage.setItem('kh-settings',JSON.stringify({gfx:'low',focus:'guitar',sv:4,mode:'tap',diff:BOT.diff,vm:0,vs:0}))}catch(e){}
+if(BOT)try{localStorage.setItem('kh-settings',JSON.stringify({gfx:'low',focus:'guitar',sv:4,mode:'tap',diff:BOT.diff,vm:0,vs:0,keysAsked:true,calSeen:true,calDone:true}))}catch(e){}
 /* desktop shell bridge (offline relay + bots): Electron preload (khApp), or the lite launcher (__khLite: local server + bot iframes) */
 const botFrames=[];
 const APPB=window.khApp||(window.__khLite&&!q.get('bot')?{
@@ -47,6 +47,16 @@ const css=`
 #mpLive .me .n{color:var(--d)}#mpLive .out{opacity:.5}
 #mpToast{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);background:rgba(10,12,14,.9);border:1px solid #2a3138;border-radius:8px;padding:8px 14px;font-size:14px;z-index:6}
 #mpToast[hidden]{display:none}
+#mpVote{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:rgba(10,12,14,.92);border:1px solid #3b4652;border-radius:10px;padding:8px 14px;font-size:14px;z-index:7;text-align:center;min-width:260px}
+#mpVote[hidden],#mpEsc[hidden]{display:none}#mpVote b{color:var(--d)}#mpVote .k{font:12px 'Share Tech Mono',monospace;color:#9aa4ae}
+#mpEsc{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(6,8,10,.55);z-index:8}
+#mpEsc .box{background:var(--panel,#15191d);border:1px solid #2a3138;border-radius:14px;padding:16px 18px;max-width:420px}#mpEsc .row{flex-wrap:wrap}
+#mpPz{margin:-4px 0 10px;font-size:14px;color:#cfd6dd}#mpPz b{color:var(--d)}
+#mpDet{margin-top:10px;border:1px solid #2a3138;border-radius:10px;padding:10px 12px;font-size:13.5px}#mpDet[hidden]{display:none}
+#mpDet .jl{display:grid;grid-template-columns:90px minmax(0,1fr) 48px;gap:8px;align-items:center;margin:2px 0}#mpDet .jl div{height:8px;background:#1b2126;border-radius:4px;overflow:hidden}#mpDet .jl i{display:block;height:100%}
+#mpDet .hg{display:flex;align-items:flex-end;gap:2px;height:46px;margin:8px 0 2px}#mpDet .hg i{flex:1;background:#7ff6ff;opacity:.8;min-height:1px}
+#mpDet .sec span{display:inline-block;margin:0 12px 3px 0}#mpDet .fs span{margin-right:12px}
+#mpRes .r.pick{cursor:pointer;border-radius:6px}#mpRes .r.pick:hover,#mpRes .r.sel{background:#1b2329}
 #mpRes{margin-top:10px;border-top:1px solid #2a3138;padding-top:8px}#mpRes .r{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1.2fr) auto auto;gap:8px;padding:3px 0;font-size:14px}#mpRes b{font-family:'Share Tech Mono',monospace}`;
 document.head.insertAdjacentHTML('beforeend','<style>'+css+'</style>');
 const stage=document.getElementById('stage');
@@ -72,12 +82,16 @@ stage.insertAdjacentHTML('beforeend',`
     <div class="note" id="mpSong" style="margin-top:10px"></div>
     <div class="pl" id="mpList"></div>
     <div class="grid2"><label class="note">Your part<select id="mpPart"></select></label><label class="note">Difficulty<select id="mpDiff">${DIFFS.map(d=>`<option value="${d}">${d[0].toUpperCase()+d.slice(1)}</option>`).join('')}</select></label></div>
+    <div class="grid2"><label class="note">Mode<select id="mpMode"><option value="band">Band: everyone plays the whole song</option><option value="trade">Co-op trade-off: take turns by phrase</option><option value="battle">Battle: highest score wins, send attacks</option></select></label><div class="note" id="mpModeN" style="align-self:end"></div></div>
     <div class="row" id="mpHostRow"><button id="mpShare">Share current song</button><button id="mpPick">Pick or prepare a song</button></div>
     <div class="row"><button id="mpStart" class="primary" disabled>Start</button><button id="mpLeave">Leave</button></div>
     <div class="note" id="mpMsg2"></div>
   </div>
 </section>
-<div id="mpLive" hidden></div><div id="mpToast" hidden></div>`);
+<div id="mpLive" hidden></div><div id="mpToast" hidden></div><div id="mpVote" hidden></div>
+<div id="mpEsc" hidden><div class="box"><h2 style="margin:0 0 6px">Band song</h2><p class="note" style="margin:0 0 10px">Pausing or restarting needs everyone to agree.</p>
+  <div class="row"><button id="mpVP" class="primary">Vote pause (P)</button><button id="mpVR">Vote restart (R)</button><button id="mpVL">Leave song (L)</button><button id="mpVX">Keep playing (Esc)</button></div></div></div>`);
+document.querySelector('#pause h2').insertAdjacentHTML('afterend','<div id="mpPz" hidden></div>');
 const $=s=>document.querySelector(s);
 const setup=$('#setup');
 setup.querySelector('h1').insertAdjacentHTML('afterend',`<div id="mpBar" hidden><span id="mpBarT"></span><button id="mpBack">Back to band lobby</button></div><div class="row" id="mpEntry" style="margin-top:0"><button id="mpOpen">Play together</button></div>`);
@@ -102,6 +116,8 @@ $('#mpPart').onchange=()=>{setMe({part:$('#mpPart').value});requestChart()};
 $('#mpDiff').onchange=()=>{setMe({diff:$('#mpDiff').value});requestChart()};
 $('#mpShare').onclick=()=>shareSong();
 $('#mpStart').onclick=()=>hostStart();
+const MODEN={band:'Same song, everyone plays all of it. Standings and reports at the end.',trade:'One shared song: the chart is cut into 4-bar phrases that rotate between players. Combined score.',battle:'Every 30-note streak earns an attack (max 2). Press Shift to send it to the leader: mines, flip, fog, rush or doubles.'};
+$('#mpMode').onchange=async()=>{if(!MP.host)return;const L=lobby.get();await lobby.set({...L,mode:$('#mpMode').value});render()};
 
 /* ---------- connection ---------- */
 function myName(){const n=($('#mpName').value||'').trim().slice(0,16)||'Player';localStorage.setItem('kh-mp-name',n);return n}
@@ -123,7 +139,7 @@ async function connect(code,asHost,relays){
   acts.clk=room.makeAction('clk',{kind:'request'});
   acts.live=room.makeAction('live');
   acts.res=room.makeAction('res');
-  acts.hw=room.makeAction('hw');acts.jd=room.makeAction('jd');
+  acts.hw=room.makeAction('hw');acts.jd=room.makeAction('jd');acts.vote=room.makeAction('vote');acts.atk=room.makeAction('atk');
   me.onChange(()=>{render();if(MP.host)autoAssign()});
   lobby.onChange(v=>onLobby(v),{replay:true});
   acts.chart.onRequest((d)=>MP.host?hostChart(d):JSON.stringify({err:'not host'}));
@@ -133,6 +149,8 @@ async function connect(code,asHost,relays){
     for(const x of (MP.hwq[userId]||[]))bandJudge(userId,x);delete MP.hwq[userId]});
   acts.jd.onMessage((d,{userId})=>{if(!MP.inSong||!d||d.r!==songRound)return;if(!MP.hw[userId]){(MP.hwq[userId]=MP.hwq[userId]||[]).push(d);return}bandJudge(userId,d)});
   acts.res.onMessage((d,{userId})=>{MP.res[userId]=d;drawRes()});
+  acts.vote.onMessage((d,{userId})=>voteIn(d,userId));
+  acts.atk.onMessage((d,{userId})=>{if(MP.inSong&&d&&d.to===MP.selfUser&&d.r===songRound)atkApply(d.kind,userId)});
   acts.song.onReceive(({byteLength})=>byteLength<=64*1024*1024);
   acts.song.onReceiveProgress((p,{metadata})=>{if(!MP.host){setMe({status:'loading'});msg(`Receiving ${metadata?.name||'song'} ${Math.round(p*100)}%`)}});
   acts.song.onMessage((bytes,{metadata})=>{if(!MP.host)guestSong(bytes,metadata||{})});
@@ -146,7 +164,7 @@ async function connect(code,asHost,relays){
 async function leave(silent){
   if(leaving)return;leaving=true;
   if(MP.inSong){K.stopSong();MP.inSong=false}
-  bandClear();
+  bandClear();modeStop();MP.votes={};$('#mpVote').hidden=true;$('#mpEsc').hidden=true;
   try{await room?.leave()}catch(e){}
   if(MP.offline&&APPB)APPB.stopBots().catch(()=>{});MP.offline=false;
   room=null;me=null;lobby=null;acts={};Object.assign(MP,{room:null,active:false,host:false,guest:false,inSong:false,myChart:null,live:{},res:{},code:''});
@@ -238,26 +256,29 @@ async function hostStart(){
   if(!MP.host)return;const L=lobby.get();if(!L?.song){msg('Share a song first.');return}
   if(!allReady()){msg('Waiting for everyone to be ready.');return}
   try{MP.myChart=chartFor(me.get().part,me.get().diff)}catch(e){msg('Could not chart your part: '+e.message);return}
-  MP.res={};await lobby.set({...L,phase:'play',startAt:now()+4000});onLobby(lobby.get());
+  MP.res={};const order=Object.keys(players()).sort((a,b)=>a===MP.selfUser?-1:b===MP.selfUser?1:a<b?-1:1);
+  await lobby.set({...L,phase:'play',startAt:now()+4000,mode:L.mode||'band',order,phr:L.mode==='trade'?phrases():null,rs:(L.rs||0),pz:null,rz:null});onLobby(lobby.get());
 }
 function onLobby(L){
   if(!L){render();return}
   if(L.parts?.length)autoAssign();
   if(!MP.host&&L.song&&$('#mpSong'))render();
+  if(MP.inSong&&L.rs!=null&&MP.rsSeen!=null&&L.rs!==MP.rsSeen){restartLocal()}
   if(L.phase==='play'&&L.startAt&&!MP.inSong&&L.startAt+((L.song?.dur||0)*1000)>now()-0){beginSong(L)}
+  if(MP.inSong)pzCheck(L);
   render();
 }
 function beginSong(L){
-  const mine=me.get();if(!MP.myChart||(!MP.host&&!['ready','done'].includes(mine.status)))return;
+  const mine=me.get();if(!MP.myChart||(!MP.host&&!['ready','done'].includes(mine.status)&&!(MP.restarting&&mine.status==='playing')))return;MP.restarting=false;
   const local=L.startAt-(MP.host?0:MP.off),delay=(local-now())/1000;
   if(delay<-1){toast('Missed the start of this song.');return}
-  K.chart=MP.myChart;MP.inSong=true;MP.res={};MP.live={};escT=0;
+  K.chart=L.mode==='trade'?tradeChart(MP.myChart,L):MP.myChart;MP.inSong=true;MP.res={};MP.live={};escT=0;MP.mode=L.mode||'band';MP.rsSeen=L.rs||0;MP.pzSeen=L.pz?.id||null;MP.rzSeen=L.rz?.id||null;MP.votes={};MP.myVotes={};MP.atk=0;MP.atkS=0;MP.atkR=0;voteDraw();
   $('#mpP').hidden=true;for(const p of panels)$(p).hidden=true;
   setMe({status:'playing'});
   const c=K.getCtx();c.resume();MP.lastStartWall=local;
   K.start(c.currentTime+delay);
   if(K.G)MP.audioStartWall=now()+(K.G.t0-K.ctx.currentTime)*1000;
-  songRound=L.round;bandStart();
+  songRound=L.round;bandStart();modeStart(L);
   $('#mpLive').hidden=false;drawLive();
 }
 MP.gate=at=>{
@@ -276,7 +297,7 @@ MP.rechart=()=>{
 };
 MP.onFinish=r=>{
   if(!MP.inSong)return;MP.inSong=false;bandFlush();bandClear();
-  const d={...r,name:me.get().name,part:MP.myChart?.partLabel||'',diff:MP.myChart?.diff||''};
+  modeStop();const d={...r,name:me.get().name,part:MP.myChart?.partLabel||'',diff:MP.myChart?.diff||'',rep:report()};
   MP.res[MP.selfUser]=d;acts.res.send(d);setMe({status:'done'});sendLive(true);
   $('#mpLive').hidden=true;$('#mpRes').hidden=false;$('#results .row').hidden=true;drawRes();
   if(BOT)setTimeout(backToLobby,2500);
@@ -285,10 +306,16 @@ function drawRes(){
   const el=$('#mpRes');if(el.hidden)return;
   const rows=Object.entries(players()).map(([u,p])=>({u,p,r:MP.res[u]}));
   rows.sort((a,b)=>(b.r?.score||0)-(a.r?.score||0));
-  const total=rows.reduce((s,x)=>s+(x.r?.score||0),0);
-  el.innerHTML=`<div class="rMeta">BAND TOTAL <b>${total.toLocaleString()}</b></div>`+rows.map(({u,p,r})=>`<div class="r"><span>${esc(p.name)}${u===MP.selfUser?' (you)':''}</span><span>${esc(r?r.part+' · '+r.diff:'still playing')}</span><b>${r?(r.acc*100).toFixed(1)+'%':''}</b><b>${r?r.score.toLocaleString():'…'}</b></div>`).join('')+
-    `<div class="row"><button id="mpToLobby" class="primary">Back to band lobby</button></div>`;
-  $('#mpToLobby').onclick=backToLobby;
+  const total=rows.reduce((s,x)=>s+(x.r?.score||0),0),done=rows.filter(x=>x.r),mode=MP.mode||'band';
+  let head=`BAND TOTAL <b>${total.toLocaleString()}</b>`;
+  if(mode==='trade'){const h=done.reduce((s,x)=>{const j=x.r.rep&&x.r.rep.j;return s+(j?(j.critical||0)+(j.perfect||0)+(j.great||0)+(j.ok||0):0)},0),n=done.reduce((s,x)=>s+(x.r.rep?x.r.rep.n:0),0);head=`CO-OP TOTAL <b>${total.toLocaleString()}</b> · band hit rate <b>${n?(h/n*100).toFixed(1):'0.0'}%</b>`}
+  if(mode==='battle'&&done.length===rows.length&&rows.length>1)head=`WINNER <b>${esc(rows[0].p.name)}</b> · ${rows[0].r.score.toLocaleString()}`;
+  if(!MP.resSel||!MP.res[MP.resSel])MP.resSel=MP.res[MP.selfUser]?MP.selfUser:done[0]?.u;
+  const ord=['1ST','2ND','3RD','4TH'];
+  el.innerHTML=`<div class="rMeta">${head}</div>`+rows.map(({u,p,r},i)=>`<div class="r${r?' pick':''}${u===MP.resSel?' sel':''}" data-u="${esc(u)}" ${r?'role="button" tabindex="0" title="Show this player\'s report"':''}><span>${mode==='battle'&&r?ord[i]+' ':''}${esc(p.name)}${u===MP.selfUser?' (you)':''}</span><span>${esc(r?r.part+' · '+r.diff:'still playing')}</span><b>${r?(r.acc*100).toFixed(1)+'%':''}</b><b>${r?r.score.toLocaleString():''}</b></div>`).join('')+
+    `<div class="note" style="margin-top:4px">Click a player to see their report.</div><div id="mpDet" hidden></div><div class="row"><button id="mpToLobby" class="primary">Back to band lobby</button></div>`;
+  for(const d of el.querySelectorAll('.r.pick')){const go=()=>{MP.resSel=d.dataset.u;drawRes()};d.onclick=go;d.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}}}
+  $('#mpToLobby').onclick=backToLobby;drawDet();
 }
 function sendLive(force){
   if(!MP.active||!acts.live)return;const t=now();if(!force&&t-liveT<1000/LIVE_HZ)return;liveT=t;
@@ -312,7 +339,7 @@ function partOf(p){const part=(lobby?.get()?.parts||[]).find(x=>x.id===p.part);r
 function bandStart(){
   const B=BAND();MP.hw={};MP.hwq={};jq=[];jst=null;if(!B)return;
   try{B.clear()}catch(e){}
-  B.onJudge=(ix,j,lanes,st)=>{jq.push([ix,j]);jst=st};
+  B.onJudge=(ix,j,lanes,st)=>{jq.push([ix,j]);jst=st;atkEarn(st)};
   try{acts.hw.send({r:songRound,chart:B.mine()})}catch(e){console.warn('[mp] highway send failed',e)}
   /* late joiners of the song start (or a lost packet): resend once after 2 s */
   setTimeout(()=>{if(MP.inSong)try{acts.hw.send({r:songRound,chart:B.mine()})}catch(e){}},2000);
@@ -326,13 +353,102 @@ function bandJudge(u,d){const B=BAND();if(!B)return;for(const [ix,j] of d.j||[])
 function bandStat(u,d){const B=BAND();if(!B||!MP.inSong||!MP.hw[u])return;B.stat(u,{streak:d.streak,score:d.score})}
 function bandClear(){const B=BAND();if(B){B.onJudge=null;try{B.clear()}catch(e){}}MP.hw={};MP.hwq={};jq=[]}
 
-/* Esc twice leaves a band song (pausing would desync you from the band) */
+/* band songs: Esc opens the vote menu (pause, restart, leave). Pause and restart need every player's yes */
 addEventListener('keydown',e=>{
   if(!MP.inSong)return;
-  if(e.code==='Escape'){e.preventDefault();e.stopImmediatePropagation();const t=now();
-    if(t-escT<2000){escT=0;K.finish(true)}else{escT=t;toast('Band songs can\'t pause. Press Esc again to leave this song.')}}
+  const esc=!$('#mpEsc').hidden,paused=K.state==='pause';
+  if(e.code==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;
+    if(paused){vote('resume');return}$('#mpEsc').hidden=esc;return}
+  if(esc||paused){const k={KeyP:'pause',KeyR:'restart'}[e.code];if(k&&!e.repeat){e.preventDefault();e.stopImmediatePropagation();vote(paused&&k==='pause'?'resume':k);$('#mpEsc').hidden=true;return}
+    if(e.code==='KeyL'&&!e.repeat){e.preventDefault();e.stopImmediatePropagation();leaveSong();return}}
   if(e.code==='KeyR'){e.stopImmediatePropagation()}
+  /* battle: Shift sends a stocked attack (Boost otherwise) */
+  if(MP.mode==='battle'&&(e.code==='ShiftLeft'||e.code==='ShiftRight')&&MP.atk>0&&K.state==='play'){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)atkFire()}
 },true);
+$('#mpVP').onclick=()=>{vote('pause');$('#mpEsc').hidden=true};$('#mpVR').onclick=()=>{vote('restart');$('#mpEsc').hidden=true};
+$('#mpVL').onclick=()=>leaveSong();$('#mpVX').onclick=()=>{$('#mpEsc').hidden=true};
+/* pause menu during a band song: resume and restart become votes, quit leaves the song, difficulty is locked */
+for(const [id,f] of [['#resume',()=>vote('resume')],['#restart',()=>vote('restart')],['#quit',()=>leaveSong()]])
+  $(id).addEventListener('click',e=>{if(!MP.inSong)return;e.stopImmediatePropagation();e.preventDefault();f()},true);
+function leaveSong(){$('#mpEsc').hidden=true;if(!MP.inSong)return;K.finish(true)}
+
+/* ---------- votes ---------- */
+MP.votes={};
+const VOTEN={pause:'Pause',resume:'Resume',restart:'Restart'};
+function vote(kind){if(!MP.inSong||!acts.vote)return;if(kind==='pause'&&K.state==='pause')kind='resume';if(kind==='resume'&&K.state!=='pause')return;
+  let v=MP.votes[kind];if(!v||now()-v.t>20000)v=MP.votes[kind]={id:Math.random().toString(36).slice(2,8),by:{},t:now()};
+  v.by[MP.selfUser]=1;(MP.myVotes=MP.myVotes||{})[kind]=1;acts.vote.send({r:songRound,kind,id:v.id});voteDraw();voteCheck(kind)}
+function voteIn(d,u){if(!MP.inSong||!d||d.r!==songRound||!VOTEN[d.kind])return;let v=MP.votes[d.kind];
+  if(!v||(v.id!==d.id&&now()-v.t>20000)||(v.id!==d.id&&d.id<v.id))v=MP.votes[d.kind]={id:d.id,by:Object.assign({},v&&v.id===d.id?v.by:{}),t:now()};
+  if(v.id!==d.id)return;const had=MP.myVotes&&MP.myVotes[d.kind];v.by[u]=1;if(had&&!v.by[MP.selfUser])vote(d.kind);voteDraw();voteCheck(d.kind);
+  if(BOT)setTimeout(()=>{if(!MP.votes[d.kind]?.by[MP.selfUser])vote(d.kind)},700)}
+function voteNeed(){return Object.keys(players()).length}
+async function voteCheck(kind){const v=MP.votes[kind];if(!MP.host||!v||Object.keys(v.by).length<voteNeed())return;
+  delete MP.votes[kind];voteDraw();const L=lobby.get();
+  if(kind==='pause')await lobby.set({...L,pz:{id:v.id,at:now()+350}});
+  else if(kind==='resume')await lobby.set({...L,rz:{id:v.id,at:now()+350+cdMs()}});
+  else if(kind==='restart')await lobby.set({...L,startAt:now()+4000,rs:(L.rs||0)+1,pz:null,rz:null});
+  onLobby(lobby.get())}
+function voteDraw(){const el=$('#mpVote');const vs=Object.entries(MP.votes||{}).filter(([k,v])=>now()-v.t<20000);
+  if(!MP.inSong||!vs.length){el.hidden=true;pzDraw();return}const n=voteNeed();
+  el.innerHTML=vs.map(([k,v])=>{const c=Object.keys(v.by).length,mine=v.by[MP.selfUser];return `<div><b>${VOTEN[k]}?</b> ${c}/${n} agree <span class="k">${mine?'you voted yes':k==='resume'?'press Esc to agree':'press Esc, then '+(k==='pause'?'P':'R')+' to agree'}</span></div>`}).join('');el.hidden=false;pzDraw()}
+setInterval(()=>{if(MP.inSong&&Object.keys(MP.votes||{}).length){for(const [k,v] of Object.entries(MP.votes))if(now()-v.t>20000)delete MP.votes[k];voteDraw()}},1000);
+/* synced pause: everyone suspends at the same wall time; resume counts in together and starts at the same wall time */
+const cdMs=()=>{let b=60/((K.A&&K.A.bpm)||120);while(b<.42)b*=2;while(b>.9)b/=2;return 3*b*1000};
+function pzCheck(L){
+  if(L.pz&&L.pz.id!==MP.pzSeen){MP.pzSeen=L.pz.id;const at=L.pz.at-(MP.host?0:MP.off);
+    setTimeout(()=>{if(!MP.inSong||K.state!=='play')return;$('#mpEsc').hidden=true;MP.vPause=true;try{K.pause()}finally{MP.vPause=false}pzDraw()},Math.max(0,at-now()))}
+  if(L.rz&&L.rz.id!==MP.rzSeen){MP.rzSeen=L.rz.id;const at=L.rz.at-(MP.host?0:MP.off)-cdMs();
+    setTimeout(()=>{if(MP.inSong&&K.state==='pause')K.resume()},Math.max(0,at-now()))}}
+function pzDraw(){const el=$('#mpPz');if(!MP.inSong||K.state!=='pause'){el.hidden=true;$('#pDiffs')&&($('#pDiffs').style.display='');return}
+  $('#pDiffs')&&($('#pDiffs').style.display='none');const v=MP.votes.resume,n=voteNeed(),c=v?Object.keys(v.by).length:0;
+  el.innerHTML=`<b>Band paused.</b> Resume when everyone agrees: ${c}/${n}${v&&v.by[MP.selfUser]?' (you voted yes)':''}. Restart is a vote too; Quit leaves only you.`;el.hidden=false}
+function restartLocal(){MP.rsSeen=lobby.get()?.rs;bandFlush();bandClear();modeStop();try{K.stopSong()}catch(e){}MP.inSong=false;MP.restarting=true;MP.votes={};voteDraw();toast('Restarting the song for the band…')}
+
+/* ---------- co-op trade-off: 4-bar phrases rotate between players ---------- */
+function phrases(){const b=K.A&&K.A.beats||[],out=[];if(b.length>20){for(let i=0;i<b.length;i+=16)out.push(+b[i].toFixed(3))}else{for(let t=0;t<(K.A?.dur||300);t+=8)out.push(t)}return out}
+function phraseOf(L,t){const ph=L.phr||[0];let lo=0,hi=ph.length-1;if(t<ph[0])return 0;while(lo<hi){const m=(lo+hi+1)>>1;if(ph[m]<=t)lo=m;else hi=m-1}return lo}
+function ownerOf(L,t){const o=L.order||[];return o.length?o[phraseOf(L,t)%o.length]:MP.selfUser}
+function tradeChart(ch,L){if(!(L.order||[]).includes(MP.selfUser))return ch;const c={...ch,notes:ch.notes.filter(n=>ownerOf(L,n.t)===MP.selfUser)};return c}
+/* ---------- battle: attacks ---------- */
+const ATKS={mines:'MINES',flip:'FLIP',fog:'FOG',rush:'RUSH',doubles:'DOUBLES'};
+function atkFire(){if(MP.atk<=0||!K.G)return;const ps=players(),others=Object.keys(ps).filter(u=>u!==MP.selfUser);if(!others.length)return;
+  others.sort((a,b)=>(MP.live[b]?.score||0)-(MP.live[a]?.score||0));const to=others[0],keys=Object.keys(ATKS),kind=keys[Math.floor(Math.random()*keys.length)];
+  MP.atk--;MP.atkS++;acts.atk.send({r:songRound,to,kind});K.G.sting={txt:ATKS[kind]+' SENT',life:1}}
+function atkApply(kind,from){const G=K.G;if(!G||K.state!=='play')return;MP.atkR++;const t=K.songTime(),L=K.chart.lanes,name=players()[from]?.name||'Rival';
+  G.sting={txt:ATKS[kind]+' FROM '+name.toUpperCase(),life:1.2};
+  const win=(a,b)=>G.notes.filter(n=>!n.st&&n.t>t+a&&n.t<t+b);
+  if(kind==='mines'){const ns=win(1.6,7.5),busy=x=>ns.some(n=>Math.abs(n.t-x.t)<.12&&n.lanes.includes(x.l));let k=0;
+    for(let x=t+1.8;x<t+7.5&&k<10;x+=.35+Math.random()*.4){const m={t:x,l:Math.floor(Math.random()*L),st:0};if(!busy(m)){G.mines.push(m);k++}}}
+  else if(kind==='flip'){for(const n of win(1.6,9.6))n.lanes=n.lanes.map(l=>L-1-l).sort((a,b)=>a-b)}
+  else if(kind==='doubles'&&!K.chart.drums){for(const n of win(1.6,8.6))if(n.lanes.length===1){const l=n.lanes[0];n.lanes=[l,l+1<L?l+1:l-1].sort((a,b)=>a-b)}}
+  else if(kind==='doubles'){atkApply('mines',from);MP.atkR--}
+  else if(kind==='fog'){const c=K.S.cover||0;K.S.cover=Math.max(c,55);setTimeout(()=>{K.S.cover=c},8000)}
+  else if(kind==='rush'){const v=K.S.vis;K.S.vis=Math.max(450,Math.round(v*.6));setTimeout(()=>{K.S.vis=v},8000)}}
+let modeIv=0,lastPh=-1;
+function modeStart(L){modeStop();lastPh=-1;
+  modeIv=setInterval(()=>{if(!MP.inSong||!K.G||K.state!=='play')return;const t=K.songTime();
+    if(MP.mode==='trade'){const p=phraseOf(L,t+1.2);if(p!==lastPh){lastPh=p;const o=ownerOf(L,t+1.2),nm=players()[o]?.name||'Partner';
+      if(K.G.notes.some(n=>n.t>t))K.G.sting={txt:o===MP.selfUser?'YOUR PHRASE':nm.toUpperCase()+"'S PHRASE",life:1}}}
+    if(BOT&&MP.mode==='battle'&&MP.atk>0&&Math.random()<.02)atkFire()},100)}
+function modeStop(){clearInterval(modeIv);modeIv=0}
+/* attacks are earned in battle: every 30-note streak, up to 2 stocked */
+function atkEarn(st){if(MP.mode!=='battle'||!st||!st.streak||st.streak%30||!K.G)return;if(MP.atk<2){MP.atk++;K.G.sting={txt:'ATTACK READY · SHIFT',life:1}}}
+
+/* ---------- post-song report (sent with results so bandmates can inspect it) ---------- */
+function report(){const G=K.G;if(!G)return null;const N=G.notes.length||1,o=G.offs||[],med=o.length?[...o].sort((a,b)=>a-b)[o.length>>1]:0,bins=new Array(27).fill(0);
+  for(const x of o)bins[Math.max(0,Math.min(26,Math.floor((x+135)/10)))]++;
+  let sec=[];try{const ss=K.sections()||[];for(const s of ss){const ns=G.notes.filter(n=>n.t>=s.t0-.05&&n.t<s.t1-.05);if(ns.length&&ns.some(n=>n.st))sec.push([s.label,+(ns.reduce((q,n)=>q+(n.j?({critical:1,perfect:.9,great:.6,ok:.25}[n.j]||0):0),0)/ns.length).toFixed(3)])}}catch(e){}
+  return {j:{...G.j},n:N,best:G.best,over:G.over||0,mines:G.mineHits||0,fast:o.filter(x=>x<-22).length,slow:o.filter(x=>x>22).length,med:Math.round(med),hist:bins,sec,boost:G.surges||0,atkS:MP.atkS||0,atkR:MP.atkR||0,mode:MP.mode}}
+function drawDet(){const el=$('#mpDet');if(!el)return;const u=MP.resSel,r=MP.res[u],p=players()[u];if(!r||!r.rep){el.hidden=true;return}const R=r.rep,J=R.j,JK=['critical','perfect','great','ok','miss'],
+  JC={critical:'#ffffff',perfect:'#7ff6ff',great:'#9dff7a',ok:'#f2c200',miss:'#ff5a72'},JN={critical:'CRITICAL',perfect:'PERFECT',great:'GREAT',ok:'GOOD',miss:'MISS'},mx=Math.max(1,...JK.map(k=>J[k]||0)),hm=Math.max(1,...R.hist);
+  el.innerHTML=`<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(r.name||p?.name||'Player')}</b><span class="note">${esc(r.part)} · ${esc(r.diff)} · rank ${esc(r.rank)} · max combo ${R.best}</span></div>`+
+    JK.map(k=>`<div class="jl"><span style="color:${JC[k]}">${JN[k]}</span><div><i style="width:${((J[k]||0)/mx*100).toFixed(1)}%;background:${JC[k]}"></i></div><b>${J[k]||0}</b></div>`).join('')+
+    `<div class="hg">${R.hist.map((b,i)=>`<i style="height:${(b/hm*100).toFixed(0)}%;background:${Math.abs(i*10-130)<=22?'#fff':Math.abs(i*10-130)<=45?'#7ff6ff':Math.abs(i*10-130)<=90?'#9dff7a':'#f2c200'}"></i>`).join('')}</div>
+    <div class="note" style="display:flex;justify-content:space-between"><span>FAST −135 ms</span><span>0</span><span>+135 ms SLOW</span></div>
+    <div class="fs" style="margin:6px 0"><span>FAST ${R.fast}</span><span>SLOW ${R.slow}</span><span>MEDIAN ${R.med>0?'+':''}${R.med} ms</span>${R.over?`<span>OVERHIT ${R.over}</span>`:''}${R.mines?`<span>MINES HIT ${R.mines}</span>`:''}${R.boost?`<span>BOOST ×${R.boost}</span>`:''}${R.mode==='battle'?`<span>ATTACKS sent ${R.atkS} · taken ${R.atkR}</span>`:''}</div>
+    ${R.sec.length?`<div class="sec">${R.sec.map(([l,a])=>`<span>${esc(l)} <b style="color:${a>=.95?'#7ff6ff':a<.7?'#ff5a72':'#e8edf2'}">${(a*100).toFixed(1)}</b></span>`).join('')}</div>`:''}`;el.hidden=false}
+
 function backToLobby(){$('#mpRes').hidden=true;$('#results .row').hidden=false;K.state=K.chart?'ready':'idle';K.G=null;K.hud();setMe({status:MP.myChart||MP.host?'ready':'joined'});openLobby()}
 for(const id of ['#again','#menu'])$(id).addEventListener('click',e=>{if(MP.active){e.stopImmediatePropagation();backToLobby()}},true);
 addEventListener('keydown',e=>{if(MP.active&&K.state==='done'&&e.code==='KeyR')e.stopImmediatePropagation()},true);
@@ -345,7 +461,7 @@ function render(){
   if(!on||!me)return;
   $('#mpCode').textContent=MP.code;
   const L=lobby.get()||{},ps=players(),mine=me.get();
-  $('#mpHostRow').hidden=!MP.host;
+  $('#mpHostRow').hidden=!MP.host;$('#mpMode').value=L.mode||'band';$('#mpMode').disabled=!MP.host;$('#mpModeN').textContent=MODEN[L.mode||'band'];
   $('#mpSong').innerHTML=L.song?`Song: <b>${esc(L.song.name)}</b>`+(MP.host?'':' · sent by the host'):MP.host?'Pick a song on the main menu (tab or AI split), then share it here.':'Waiting for the host to pick a song.';
   const parts=L.parts||[];const sel=$('#mpPart');const k=parts.map(p=>p.id).join();
   if(sel.dataset.k!==k){sel.innerHTML=parts.length?parts.map(p=>`<option value="${esc(p.id)}">${esc(p.label)}</option>`).join(''):'<option value="">No song yet</option>';sel.dataset.k=k}

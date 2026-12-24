@@ -95,7 +95,7 @@ function start(){
   const t0=c.currentTime+LEAD;src.start(t0);
   const dg=c.createGain();dg.gain.value=0;dg.connect(an);const dsrc=[];for(const k of dropStems()){const s=c.createBufferSource();s.buffer=song.cs[k];s.connect(dg);s.start(t0);dsrc.push(s)}
   const Lm=chart.lanes,mir=false;markSurge(chart);
-  G={notes:chart.notes.map((n,ix)=>({...n,ix,lanes:mir?n.lanes.map(l=>Lm-1-l).sort((a,b)=>a-b):n.lanes,st:0})),gauge:mkGauge(S.gauge||'clear',chart.notes.length),next:0,t0,src,score:0,streak:0,best:0,
+  G={notes:chart.notes.map((n,ix)=>({...n,ix,lanes:mir?n.lanes.map(l=>Lm-1-l).sort((a,b)=>a-b):n.lanes,st:0})),mines:[],gauge:mkGauge(S.gauge||'clear',chart.notes.length),next:0,t0,src,score:0,streak:0,best:0,
      j:{critical:0,perfect:0,great:0,ok:0,miss:0},w:0,offs:[],ms:0,over:0,holds:[],sparks:[],pops:[],lastT:-LEAD,stopped:false,dg,dsrc,dOut:false,se:0,son:false,spP:{},surges:0,secI:-1,mu:10,muT:0,muFx:0};
   G.ref=songRef(G.notes);if(DEMO&&!PRAC)demoSetup();try{cpuSetup()}catch(e){console.warn('cpu',e);BAND.p=BAND.p.filter(p=>!p.cpu)}
   src.onended=()=>{if(G&&G.src===src&&!G.stopped&&state==='play')finish()};
@@ -122,7 +122,7 @@ function strum(ts,key){
   const tap=key!=null;if(!tap)spaceFx=1;const t=songTime(ts),hs=heldLanes();let tg=null;
   for(let i=G.next;i<G.notes.length;i++){const n=G.notes[i];if(n.t-t>WIN.ok)break;
     if(!n.st&&Math.abs(n.t-t)<=WIN.ok&&(tap?tapMatch(n.lanes,hs,key):fretsMatch(n.lanes,hs))&&(!tg||Math.abs(n.t-t)<Math.abs(tg.t-t)))tg=n}
-  if(!tg){if(tap){strayTap(t,key);return}G.over++;breakStreak();pop('Overstrum','#8f8073');return}
+  if(!tg){if(tap){if(mineHit(t,key))return;strayTap(t,key);return}G.over++;breakStreak();pop('Overstrum','#8f8073');return}
   judgeHit(tg,t);
 }
 function judgeHit(tg,t){
@@ -143,7 +143,7 @@ function drumHit(ts,l){
   for(let i=G.next;i<G.notes.length;i++){const n=G.notes[i];if(n.t-t>WIN.ok)break;
     if(!n.st&&n.lanes[0]===l&&Math.abs(n.t-t)<=WIN.ok&&(!tg||Math.abs(n.t-t)<Math.abs(tg.t-t)))tg=n}
   if(tg){judgeHit(tg,t);return}
-  strayTap(t,l);
+  if(mineHit(t,l))return;strayTap(t,l);
 }
 // a tap that matches no note: breaks the streak and the full combo, drains the gauge a little.
 // Not penalised: a key that belongs to a chord still being pressed, or to a note hit a moment ago (chord keys landing a few ms apart)
@@ -154,6 +154,8 @@ function strayTap(t,l){
   G.over++;G.stray=(G.stray||0)+1;G.hurt=Math.min(1,(G.hurt||0)+.6);breakStreak();sfxMiss();muAdd(-8*Math.max(.55,Math.min(1,(G.ref||3)/4)));pop('OVERHIT','#ff5a72');gaugeHit('stray');
 }
 function breakStreak(){G.streak=0}
+// mines (battle mode attacks from a bandmate): notes you must not hit. Pressing a mine's lane near it costs points and the streak
+function mineHit(t,l){if(!G||!G.mines)return false;for(const m of G.mines){if(!m.st&&m.l===l&&Math.abs(m.t-t)<=.075){m.st=1;G.mineHits=(G.mineHits||0)+1;breakStreak();G.score=Math.max(0,G.score-400);muAdd(-10);pop('MINE','#ff4fd8');gaugeHit('stray');return true}}return false}
 function update(t){
   if(G.practice&&pracTick(t))return;
   cpuTick(t);if(G.demo)demoTick(t);

@@ -179,6 +179,11 @@ function draw0(t,now){
       if(I>.2){const ph=T*6+dt*9+l,mo=.35*I*I;g2.save();g2.translate(x,p.y);g2.transform(1+.22*mo*Math.sin(ph),.12*mo*Math.sin(ph*1.3),.35*mo*Math.sin(ph*.7),1+.3*mo*Math.cos(ph*1.1)+.2*bp*mo,0,0);cap(0,0,w,l,LANES[l].k,false,al,false);g2.restore()}
       else cap(x,p.y,w,l,LANES[l].k,false,al,false)}
     if(n.sp!=null&&n.st!==2&&!(G.spP[n.sp]&&G.spP[n.sp].broke))spRim(n,p,al)}
+  // mines (battle attacks): dark spiked discs with a white cross, never hit them
+  if(G.mines&&G.mines.length)for(const m of G.mines){if(m.st)continue;const dt=m.t-t;if(dt<-.2||dt>lk)continue;const p=pr(dt);if(p.y>H+20)continue;
+    const x=laneX(m.l,p.s),r=geo.lw*.3*p.s,al=Math.min(1,(lk-dt)/(lk*.15));g2.globalAlpha=al;g2.fillStyle='#14161a';g2.strokeStyle='#ff4fd8';g2.lineWidth=Math.max(1.5,3*p.s);g2.beginPath();
+    for(let k=0;k<16;k++){const a=k*Math.PI/8+T*2,q=k%2?r*.62:r;g2.lineTo(x+Math.cos(a)*q,p.y+Math.sin(a)*q*.7)}g2.closePath();g2.fill();g2.stroke();
+    g2.strokeStyle='#fff';g2.lineWidth=Math.max(1.2,2*p.s);g2.beginPath();g2.moveTo(x-r*.3,p.y-r*.21);g2.lineTo(x+r*.3,p.y+r*.21);g2.moveTo(x+r*.3,p.y-r*.21);g2.lineTo(x-r*.3,p.y+r*.21);g2.stroke();g2.globalAlpha=1}
   // lane cover (hides the far end of the highway)
   if(S.cover>0){const y0=geo.topY-4,y1=geo.topY+(geo.hitY-geo.topY)*S.cover/100,sOf=y=>1-.75*(geo.hitY-y)/(geo.hitY-geo.topY),s0=sOf(geo.topY),s1=sOf(y1),L2=geo.L;
     g2.fillStyle='#0b0d10';g2.beginPath();g2.moveTo(laneX(-.55,s0),y0);g2.lineTo(laneX(L2-.45,s0),y0);g2.lineTo(laneX(L2-.45,s1),y1);g2.lineTo(laneX(-.55,s1),y1);g2.closePath();g2.fill();
