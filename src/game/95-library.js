@@ -132,7 +132,7 @@ function setTab(T,al,fname){
   $('#tabMeta').textContent=al.conf<1.6?'Synced, weak match: check Tab sync':'Synced to the audio';
   syncOpts();
 }
-function restoreTab(){try{const c=JSON.parse(localStorage.getItem('kh-tab:'+song.name)||'null');if(c&&c.T&&c.al){if((!c.al.av3||(c.al.dtw&&!c.al.av4))&&A){try{c.al=tabAlign(c.T,A);localStorage.setItem('kh-tab:'+song.name,JSON.stringify(c))}catch(e){}}if(!c.al.lf&&A){c.al.a+=A.lat||0;c.al.lf=1;try{localStorage.setItem('kh-tab:'+song.name,JSON.stringify(c))}catch(e){}}setTab(c.T,c.al,c.file);S.focus='tab';if(c.v!==2&&TAB){TAB.stale=true;$('#tabMeta').textContent+=' Saved before drum support: load the tab again to use its drums.'}}}catch(e){}}
+function restoreTab(){try{const c=JSON.parse(localStorage.getItem('kh-tab:'+song.name)||'null');if(c&&c.T&&c.al){if(!c.al.av5&&A){try{c.al=tabAlign(c.T,A);localStorage.setItem('kh-tab:'+song.name,JSON.stringify(c))}catch(e){}}if(!c.al.lf&&A){c.al.a+=A.lat||0;c.al.lf=1;try{localStorage.setItem('kh-tab:'+song.name,JSON.stringify(c))}catch(e){}}setTab(c.T,c.al,c.file);S.focus='tab';if(c.v!==2&&TAB){TAB.stale=true;$('#tabMeta').textContent+=' Saved before drum support: load the tab again to use its drums.'}}}catch(e){}}
 async function loadTab(f){
   const meta=$('#tabMeta');if(!f||!song)return;
   try{meta.textContent='Loading the tab reader';const at=await loadAT();
