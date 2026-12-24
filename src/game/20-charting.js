@@ -106,10 +106,11 @@ function fromSource(src,dk,beat,opt){
     if(size===2){const b=n.lane+1<L?n.lane+1:n.lane-1;lanes=[Math.min(n.lane,b),Math.max(n.lane,b)]}
     else if(size>=3){const s0=Math.max(0,Math.min(L-3,n.lane));lanes=[s0,s0+1,s0+2]}
     const nx=i<keep.length-1?keep[i+1].t:n.t+99;let len=n.len>=beat*.75?Math.min(n.len,nx-n.t-beat*.25):0;if(len<beat*.5)len=0;
-    return {t:n.t,lanes,len}});
+    return {t:n.t,lanes,len,c:n.c,size}});
   return {notes,lanes:L,diff:dk,beat};
 }
-function buildChart(A,dk,focus){
+function buildChart(A,dk,focus){return patternize(mixChart(A,dk,focus),dk,A)}
+function mixChart(A,dk,focus){
   const ex=audioExpert(A,focus),beat=60/(A.bpm<100?A.bpm*2:A.bpm),gtr=focus==='guitar'&&A.g;
   const ch=fromSource(ex.map(n=>({t:n.t,c:n.c,metric:n.metric,size:n.lanes.length,pm:false,len:n.len})),dk,beat,gtr?{same:.5,big:5,open:'chug'}:{same:.3,big:4});
   ch.focus=gtr?'guitar':'mix';return ch;

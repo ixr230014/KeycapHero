@@ -53,6 +53,6 @@ function aiSource(N,part,A){
 function aiChart(dk){
   const {src,beat}=aiSource(A.ai,S.aiPart,A);
   let s2=src;if(dk==='expert'){const acc=[],keep=[];[...src].sort((a,b)=>b.metric-a.metric).forEach(n=>{if(!acc.some(t=>Math.abs(t-n.t)<beat*.45-.005)){acc.push(n.t);keep.push(n)}});s2=keep.sort((a,b)=>a.t-b.t)}
-  const ch=fromSource(s2.filter(n=>n.t>.25&&n.t<A.dur-.1),dk,beat,{same:.5,big:5});ch.focus='ai';return ch;
+  const ch=fromSource(s2.filter(n=>n.t>.25&&n.t<A.dur-.1),dk,beat,{same:.5,big:5});ch.focus='ai';return patternize(ch,dk,A);
 }
 
