@@ -10,19 +10,20 @@ const setStatus=(m,p)=>{$('#status').textContent=m;if(p!=null)$('#bar i').style.
 const fmtT=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
 const show=id=>{for(const p of ['#setup','#pause','#results','#calibP','#optP','#nkroP','#keysP'])$(p).hidden=p!==id;{const ho=document.getElementById('hOpts');if(ho)ho.hidden=!id||id==='#optP'}if(id==='#results'||id==='#setup'){const tb=document.getElementById('tbar');if(tb)tb.hidden=true}if(id==='#results'){$('#plNextB').hidden=!(PL&&(S.pl||[])[PL.i+1]);const e=song&&libFind(song.name);if(e){e.plays=(e.plays||0)+1;libSave()}}if(id==='#setup')setTimeout(()=>{try{libRender();onArt()}catch(e){}},0)};
 
+let loadN=0;
 async function loadBuffer(buf,name){
-  song=null;A=null;chart=null;clearTab();$('#go').disabled=true;$('#sum').hidden=true;
+  const id=++loadN;if(splitRun&&JOB)JOB.cancel=true;song=null;A=null;chart=null;clearTab();srcAsk(false);$('#paths').hidden=$('#play').hidden=true;$('#go').disabled=true;$('#sum').hidden=true;
   try{
     const c=getCtx();
     setStatus('Decoding audio',0);await tick();
     let art=null;try{if(buf instanceof ArrayBuffer)art=id3Art(buf)}catch(e){}
-    const b=buf instanceof AudioBuffer?buf:await c.decodeAudioData(buf);
+    const b=buf instanceof AudioBuffer?buf:await c.decodeAudioData(buf);if(id!==loadN)return;
     song={buffer:b,name,norm:loudNorm(b),art:art?URL.createObjectURL(art):null};if(art)artHues(art).then(h=>{if(song&&song.buffer===b){song.artH=h;onArt()}}).catch(()=>{});onArt();document.__songbuf=b;applyVol();
     const t=performance.now();
-    A=await analyze(b,(p,m)=>setStatus(m,p));
+    const an=await analyze(b,(p,m)=>{if(id===loadN)setStatus(m,p)});if(id!==loadN)return;A=an;
     setStatus(`Charted in ${((performance.now()-t)/1000).toFixed(1)} s. Press Start or Space.`,1);
-    restoreTab();aiRestore();splitRestore();rechart();state='ready';
-  }catch(err){console.error(err);setStatus('This file could not be decoded. Try an mp3, wav or ogg.',0);state='idle'}
+    restoreTab();aiRestore();splitRestore();if(!TAB&&(A.split||PL))S.focus='split';rechart();state='ready';
+  }catch(err){if(id!==loadN)return;console.error(err);setStatus('This file could not be decoded. Try an mp3, wav or ogg.',0);state='idle'}
 }
 /* fast repeated single notes become two-key alternation (trills), so rapid runs can be tapped with two fingers */
 function trillify(ch){if(ch.trilled)return;ch.trilled=true;const ns=ch.notes,L=ch.lanes||5,bt=60/((A&&A.bpm)||120),thr=Math.min(.27,Math.max(.2,bt*.55));
@@ -35,8 +36,12 @@ function trillify(ch){if(ch.trilled)return;ch.trilled=true;const ns=ch.notes,L=c
   for(let i=1;i<ns.length;i++){const a=ns[i-1],n=ns[i];if(!single(a)||!single(n)||n.lanes[0]!==a.lanes[0]||n.t-a.t>=thr||(a.len&&a.len>n.t-a.t))continue;
     const nx=ns[i+1]&&single(ns[i+1])?ns[i+1].lanes[0]:-1,o=n.ol??n.lanes[0];
     const cand=[o,o+1,o-1,a.lanes[0]+1,a.lanes[0]-1].filter(l=>l>=0&&l<L&&l!==a.lanes[0]);const pick=cand.find(l=>l!==nx)??cand[0];if(pick!=null)n.lanes=[pick]}}
+// a new song waits for the player to pick a tab or the AI split; saved tabs, saved splits and playlists go straight through
+const srcOpen=()=>!!A&&!!song&&!song.src&&!TAB&&!A.split&&!PL;
+function srcAsk(on){$('#srcAsk').hidden=!on;$('#paths').classList.toggle('ask',on)}
 function rechart(){
-  updateControls();if(!A)return;const fo=effFocus();
+  updateControls();if(!A)return;srcAsk(srcOpen());if(srcOpen()){chart=null;$('#sum').hidden=true;$('#play').hidden=true;$('#go').disabled=true;if(!song.tabBusy)setStatus('Pick how to chart this song: load a tab, or use the AI split.',1);return}
+  const fo=effFocus();
   if(fo==='split'&&!A.split){chart=S.inst==='drums'?audioDrumChart(A,S.diff):A.qsplit?reelChart(A.qsplit,S.diff):buildChart(A,S.diff,'guitar');runSplit();if(S.inst!=='drums')quickAuto()}
   else if(fo==='split')chart=splitChart(S.diff);
   else if(S.inst==='drums')chart=fo==='tab'?tabDrumChart(S.diff):audioDrumChart(A,S.diff);
