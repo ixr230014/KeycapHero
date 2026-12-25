@@ -81,6 +81,7 @@ const fileIn=$('#file'),drop=$('#drop');
 const readFile=(f,fs)=>{fs=[...(fs||[f])].filter(Boolean);if(fs.some(x=>CHX.test(x.name))){chSongs(fs.map(x=>({f:x,dir:''})));return}
   if(fs&&fs.length>1){libAddFiles([...fs]);return}if(!f)return;const name=f.name.replace(/\.[^.]+$/,'');getCtx();f.arrayBuffer().then(b=>{libAdd(name,b.slice(0));loadBuffer(b,name)})};
 fileIn.addEventListener('change',()=>{readFile(fileIn.files[0],fileIn.files);fileIn.value='';fileIn.blur()});
+$('#dirIn').addEventListener('change',e=>{const L=dirFiles(e.target.files);e.target.value='';e.target.blur();if(L.length)chSongs(L)});
 for(const ev of ['dragenter','dragover'])drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')});
 for(const ev of ['dragleave','drop'])drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')});
 const readDrop=async dt=>{const fs=[...dt.files],L=await dropWalk(dt);if(L.some(x=>CHX.test(x.f.name)))chSongs(L);else{const a=L.length>fs.length?L.map(x=>x.f).filter(f=>AUX.test(f.name)):fs;readFile(a[0],a)}};
@@ -123,7 +124,7 @@ function updateControls(){
       sel.value=dr?'drums':ps.includes(S.splitPart)?S.splitPart:'auto'}}
   $('#tabPart').disabled=dr||ef!=='tab';$('#nudge').disabled=ef!=='tab';
 }
-function clearTab(){TAB=null;tabHeld=null;$('#tabForce').hidden=true;$('#tabOpts').hidden=true;$('#tabName').textContent='Load a tab or chart';$('#tabMeta').textContent='.gp, .chart, .mid or .sng'}
+function clearTab(){TAB=null;tabHeld=null;$('#tabForce').hidden=true;$('#tabOpts').hidden=true;$('#tabName').textContent='Load a tab or chart';$('#tabMeta').textContent='.gp, .chart, .mid, .sng, .zip or a folder'}
 function setTab(T,al,fname){
   TAB={T,align:{...al,warp:mkWarp(al)},opts:T.fr?chOpts(T):tabParts(T),file:fname};const wd=T.fr?'chart':'tab';
   if(!TAB.opts.length){clearTab();$('#tabMeta').textContent='No playable tracks found in this tab.';return}
@@ -148,7 +149,7 @@ $('#tabForce').addEventListener('click',()=>{const t=tabHeld;if(!t||!song||!A)re
 async function loadTab(f){
   const meta=$('#tabMeta'),sNow=song;if(!f)return;if(!sNow||!A||sNow.tabBusy)return;
   const AA=A,gone=()=>song!==sNow;sNow.tabBusy=true;$('#tabForce').hidden=true;tabHeld=null;
-  const ch=CHX.test(f.name),wd=ch?'chart':'tab';
+  const ch=!!f.L||CHX.test(f.name),wd=ch?'chart':'tab';
   try{let T;if(ch){meta.textContent='Reading the chart';T=(await chRead(f)).T}
     else{meta.textContent='Loading the tab reader';const at=await loadAT(),by=new Uint8Array(await f.arrayBuffer());if(gone())return;
       meta.textContent='Reading the tab';await tick();T=tabExtract(at,by)}
@@ -161,6 +162,7 @@ async function loadTab(f){
   finally{sNow.tabBusy=false}
 }
 $('#tabFile').addEventListener('change',()=>{loadTab($('#tabFile').files[0]);$('#tabFile').value=''});
+$('#tabDir').addEventListener('change',e=>{const L=dirFiles(e.target.files);e.target.value='';if(L.length)loadTab({name:(L[0].dir.split('/')[0]||'folder')+'/',L})});
 {const sel=$('#aiPart');for(const o of AIPARTS){const e=document.createElement('option');e.value=o.id;e.textContent=o.label;sel.append(e)}sel.value=S.aiPart;
   sel.addEventListener('change',()=>{S.aiPart=sel.value;save();rechart()});}
 $('#stemFile').addEventListener('change',async()=>{const f=$('#stemFile').files[0];$('#stemFile').value='';if(!f||!song)return;

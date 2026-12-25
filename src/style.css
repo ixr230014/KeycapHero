@@ -79,6 +79,7 @@ p{margin:0 0 14px;color:var(--mute)}
 .drop b{font-size:18px}
 .drop small{color:var(--mute);font-size:14px}
 .drop input{position:absolute;width:1px;height:1px;opacity:0}
+#dirB{display:flex;justify-content:center;margin-top:8px}
 .drop:focus-within{outline:3px solid var(--g);outline-offset:2px}
 button{font:inherit;font-weight:600;min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);cursor:pointer;box-shadow:inset 0 -4px 0 rgba(0,0,0,.35)}
 button:hover{background:#352c25}

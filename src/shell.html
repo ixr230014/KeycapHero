@@ -49,7 +49,8 @@
     </aside>
     <div id="ddMain">
     <div id="jacket"><div id="jkArt"></div><div id="jkTxt"><div class="jkName" id="jkName">Pick a song or add mp3s</div><div class="jkMeta" id="jkMeta"></div><div class="jkLv" id="jkLv"></div></div></div>
-    <label class="drop" id="drop" for="file"><b>Add songs</b><small>choose or drop mp3s, or Clone Hero songs (.sng or a folder); they stay in your library</small><input type="file" id="file" accept="audio/*,.mp3,.ogg,.opus,.sng,.chart,.mid,.midi,.ini,image/*" multiple></label>
+    <label class="drop" id="drop" for="file"><b>Add songs</b><small>choose or drop mp3s, or Clone Hero songs as .zip or .sng; they stay in your library</small><input type="file" id="file" accept="audio/*,.mp3,.ogg,.opus,.zip,.sng,.chart,.mid,.midi,.ini,image/*" multiple></label>
+    <label class="btn" id="dirB" for="dirIn">Choose a Clone Hero folder<input type="file" id="dirIn" webkitdirectory multiple></label>
     <div id="status">No song loaded.</div>
     <div id="bar"><i></i></div>
     <div class="row" id="jobRow" hidden><button id="cancelJob">Cancel</button><span id="eta"></span></div>
@@ -64,7 +65,7 @@
     <div id="paths" hidden>
       <div class="path" id="pathTab" data-f="tab" role="button" tabindex="0" aria-pressed="false">
         <div class="pk">PATH A</div><div class="pt">TAB / CHART</div><div class="pd">Have a Guitar Pro tab or a Clone Hero chart? Exact notes, synced to your mp3, no split to wait for.</div>
-    <div class="feat" id="tabBox"><div><b id="tabName">Load a tab or chart</b><span id="tabMeta">.gp, .chart, .mid or .sng</span></div><label class="btn" for="tabFile">Load file<input type="file" id="tabFile" accept=".gp,.gpx,.gp3,.gp4,.gp5,.gp7,.chart,.mid,.midi,.sng"></label><button id="tabForce" hidden>Use it anyway</button></div>
+    <div class="feat" id="tabBox"><div><b id="tabName">Load a tab or chart</b><span id="tabMeta">.gp, .chart, .mid, .sng, .zip or a folder</span></div><label class="btn" for="tabFile">Load file<input type="file" id="tabFile" accept=".gp,.gpx,.gp3,.gp4,.gp5,.gp7,.chart,.mid,.midi,.sng,.zip"></label><label class="btn" for="tabDir">Load folder<input type="file" id="tabDir" webkitdirectory multiple></label><button id="tabForce" hidden>Use it anyway</button></div>
     <div class="opts one" id="tabOpts" hidden>
       <label for="tabPart">Part<select id="tabPart"></select></label>
       <label for="nudge">Sync <output id="nudgeO"></output><input type="range" id="nudge" min="-150" max="150" step="5"></label>
