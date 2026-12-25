@@ -4,7 +4,7 @@ function audioExpert(A,focus){
   for(let i=0;i<A.beats.length-1;i++){const a=A.beats[i],b=A.beats[i+1];
     for(let j=0;j<D.sub;j++)grid.push({t:a+(b-a)*j/D.sub,j,bi:i})}
   const slot=new Map();let gi=0;
-  for(const p of (gtr?A.g.peaks:A.peaks)){
+  for(const p of (gtr?A.pit?pitPeaks(A):A.g.peaks:A.peaks)){
     while(gi<grid.length-1&&Math.abs(grid[gi+1].t-p.t)<=Math.abs(grid[gi].t-p.t))gi++;
     const g=grid[gi];if(!g||Math.abs(g.t-p.t)>beat/D.sub*.55)continue;
     const w=g.j===0?(gtr?1.12:1.3):(D.sub>1&&g.j===D.sub/2)?(gtr?1.05:1.12):1;
@@ -12,7 +12,7 @@ function audioExpert(A,focus){
   }
   const cand=[...slot.values()].filter(n=>n.t>.3&&n.t<A.dur-.15).sort((a,b)=>b.w-a.w);
   const target=Math.round(D.nps*A.dur),taken=new Set(),sel=[],q=gtr?cand.map(n=>n.s).sort((x,y)=>x-y)[Math.floor(cand.length*.75)]||0:0;
-  for(const n of cand){if(sel.length>=target)break;if(n.s<q*GMIN)continue;let ok=true;
+  for(const n of cand){if(sel.length>=target)break;if(n.s<q*(gtr&&A.pit?PMIN*1.4:GMIN))continue;let ok=true;
     for(let k=1;k<D.gap;k++)if(taken.has(n.gi-k)||taken.has(n.gi+k)){ok=false;break}
     if(ok){taken.add(n.gi);sel.push(n)}}
   sel.sort((a,b)=>a.t-b.t);
@@ -110,9 +110,10 @@ function fromSource(src,dk,beat,opt){
   return {notes,lanes:L,diff:dk,beat};
 }
 function buildChart(A,dk,focus){return patternize(mixChart(A,dk,focus),dk,A)}
-function mixChart(A,dk,focus){
-  const ex=audioExpert(A,focus),beat=60/(A.bpm<100?A.bpm*2:A.bpm),gtr=focus==='guitar'&&A.g;
-  const ch=fromSource(ex.map(n=>({t:n.t,c:n.c,metric:n.metric,size:n.lanes.length,pm:false,len:n.len})),dk,beat,gtr?{same:.5,big:5,open:'chug'}:{same:.3,big:4});
-  ch.focus=gtr?'guitar':'mix';return ch;
+function mixChart(A,dk,focus,stem){ // stem: only where this stem has notes close by
+  const near=n=>{let i=0,j=stem.length-1;while(i<j){const m=(i+j)>>1;if(stem[m].t<n.t)i=m+1;else j=m}return Math.min(Math.abs(stem[i].t-n.t),i?Math.abs(stem[i-1].t-n.t):9)<PGATE};
+  let ex=audioExpert(A,focus);if(stem&&stem.length)ex=ex.filter(near);const beat=60/(A.bpm<100?A.bpm*2:A.bpm),gtr=focus==='guitar'&&A.g;
+  const src=ex.map(n=>({t:n.t,c:n.c,metric:n.metric,size:n.lanes.length,pm:false,len:n.len})),ch=fromSource(gtr?pitched(src,A):src,dk,beat,gtr?{same:.5,big:5,open:'chug'}:{same:.3,big:4});
+  ch.focus=gtr?'guitar':'mix';ch.pit=!!(gtr&&A.pit);return ch;
 }
 

@@ -36,6 +36,8 @@ function partChart(dk,sp,part){ // one stem as charted, before patterns
   const beat=60/(A.bpm<100?A.bpm*2:A.bpm);
   let ev=part==='mb'?[...sp.ev.melody.map(e=>({...e})),...sp.ev.bass.map(e=>({...e,c:e.c-24}))].sort((a,b)=>a.t-b.t):sp.ev[part].map(e=>({...e}));
   if(part==='mb'){const o=[];for(const e of ev){const l=o[o.length-1];if(l&&e.t-l.t<.06){if(e.pk>l.pk)o[o.length-1]=e}else o.push(e)}ev=o}
+  // guitars: starts and pitches heard in the mix, wherever the stem says they are playing
+  if(A.pit&&(part==='melody'||part==='mb')){const ch=mixChart(A,dk,'guitar',ev);ch.focus='split '+part;return ch}
   ev=ev.filter(e=>e.pk>(part==='vocals'?.12:.1));
   const src=flowSnap(ev,A,beat/8).filter(n=>n.t>.25&&n.t<A.dur-.1).map(n=>({t:n.t,c:n.c,size:part==='vocals'||part==='bass'?1:n.size,pm:false,len:n.len>=beat*.9?n.len:0,metric:n.metric}));
   const ch=fromSource(src,dk,beat,part==='vocals'?{same:.25,big:5,phrase:.6}:part==='bass'?{same:.6,big:5}:{same:.5,big:5});ch.focus='split '+part;return ch;
@@ -56,9 +58,9 @@ function reelChart(sp,dk){
   const sw=.9,V=[em[0].slice()],B=[];
   for(let i=1;i<em.length;i++){const row=[],bk=[];for(let j=0;j<chs.length;j++){let bv=-1e9,bj=0;for(let k=0;k<chs.length;k++){const v=V[i-1][k]-(k===j?0:sw);if(v>bv){bv=v;bj=k}}row.push(bv+em[i][j]);bk.push(bj)}V.push(row);B.push(bk)}
   let j=0;for(let k=1;k<chs.length;k++)if(V[V.length-1][k]>V[V.length-1][j])j=k;const pick=new Array(em.length);pick[em.length-1]=j;for(let i=em.length-1;i>0;i--){j=B[i-1][j];pick[i-1]=j}
-  const out=[];win.forEach(([a,b],i)=>{for(const n of chs[pick[i]].notes)if(n.t>=a&&n.t<b){const l=out[out.length-1];if(l&&n.t-l.t<.08)continue;if(l&&l.len&&l.t+l.len>n.t-.05)l.len=Math.max(0,n.t-.05-l.t);out.push({...n,lanes:[...n.lanes]})}});
+  const out=[];win.forEach(([a,b],i)=>{for(const n of chs[pick[i]].notes)if(n.t>=a&&n.t<b){const l=out[out.length-1];if(l&&n.t-l.t<.08)continue;if(l&&l.len&&l.t+l.len>n.t-.05)l.len=Math.max(0,n.t-.05-l.t);out.push({...n,lanes:[...n.lanes],pit:chs[pick[i]].pit})}});
   const plan=pick.map(k=>parts[k]),use={};for(const k of plan)use[k]=(use[k]||0)+1;
-  return patternize({...chs[0],notes:out,focus:'split auto',plan,use},dk,A)}
+  return patternize({...chs[0],pit:false,notes:out,focus:'split auto',plan,use},dk,A)}
 /* while the AI split runs, chart from a fast DSP split (centre/side + HPSS + bands) through the same auto picker */
 let qRun=null;
 function quickAuto(){if(qRun||!song||!A||A.qsplit)return;const sNow=song,b=song.buffer;

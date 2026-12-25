@@ -7,10 +7,12 @@ function patGrid(A){ // beats at playing speed, as [start,end]
 /* what each beat sounds like, from four angles: guitar chroma per half beat, onset strength per 16th, tone colour, and bass notes once stems exist.
    Each is taken relative to the song's average beat, so the likeness is about the riff and not the key or the mix. */
 function patFeat(A,bt){
-  const g=A.g,sp=A.split||A.qsplit,bs=sp&&sp.ev&&sp.ev.bass,out=[];
+  const g=A.g,sp=A.split||A.qsplit,bs=!A.pit&&sp&&sp.ev&&sp.ev.bass,out=[];
   const unit=(v,o,n)=>{let s=1e-9;for(let j=0;j<n;j++)s+=v[o+j]**2;s=Math.sqrt(s);for(let j=0;j<n;j++)v[o+j]/=s};
   const add=fn=>{const F=bt.map(fn),D=F[0].length,mu=new Float32Array(D);for(const f of F)for(let j=0;j<D;j++)mu[j]+=f[j]/F.length;for(const f of F)for(let j=0;j<D;j++)f[j]-=mu[j];out.push(F)};
-  if(g){const nc=g.chroma.length/12;add(([a,b])=>{const v=new Float32Array(24);for(let h=0;h<2;h++){const f0=Math.max(0,Math.round((a+(b-a)*h/2-g.lat)*g.fps)),f1=Math.min(nc,Math.round((a+(b-a)*(h+1)/2-g.lat)*g.fps));
+  if(A.pit){const P=A.pit;add(([a,b])=>{const v=new Float32Array(48);for(let h=0;h<4;h++){const f0=pitF(P,a+(b-a)*h/4),f1=Math.max(f0+1,pitF(P,a+(b-a)*(h+1)/4));
+    for(let f=f0;f<f1;f++)for(let p=0;p<PNOTES;p++)v[h*12+p%12]+=P.n[f*PNOTES+p];unit(v,h*12,12)}return v})}
+  else if(g){const nc=g.chroma.length/12;add(([a,b])=>{const v=new Float32Array(24);for(let h=0;h<2;h++){const f0=Math.max(0,Math.round((a+(b-a)*h/2-g.lat)*g.fps)),f1=Math.min(nc,Math.round((a+(b-a)*(h+1)/2-g.lat)*g.fps));
     for(let f=f0;f<f1;f++)for(let j=0;j<12;j++)v[h*12+j]+=g.chroma[f*12+j];unit(v,h*12,12)}return v})}
   add(([a,b])=>{const v=new Float32Array(4);for(let q=0;q<4;q++){const f=Math.round((a+(b-a)*q/4-A.lat)*A.fps);let m=0;for(let k=-2;k<=3;k++)m=Math.max(m,A.oh[f+k]||0);v[q]=Math.sqrt(m)}return v});
   if(A.sf&&A.sf.length>=36)add(([a])=>{const i=Math.min(Math.floor(A.sf.length/36)-1,Math.round(a*A.sfps));return Float32Array.from(A.sf.subarray(i*36,i*36+36))});
@@ -24,15 +26,15 @@ function patSim(X,n,ph){
   for(let x=0;x<N;x++)for(let y=x+1;y<N;y++){let s=0,c=0;for(let k=-2;k<=2;k++){const a=x+k,b=y+k;if(a<0||b>=N)continue;const w=k?.5:1;s+=w*R[a*N+b];c+=w}M[x*N+y]=M[y*N+x]=s/c}
   return {st,N,M}}
 function patBars(A){ // cached per analysis; stems arriving later add the bass angle
-  const key=A.split?'s':A.qsplit?'q':'m';if(A.patC&&A.patC.key===key)return A.patC;
+  const key=A.pit?'p':A.split?'s':A.qsplit?'q':'m';if(A.patC&&A.patC.key===key)return A.patC;
   const bt=patGrid(A),X=patFeat(A,bt);let best=null;
   // bar line: the offset whose bars find the closest matches elsewhere
   for(let ph=0;ph<4;ph++){const S=patSim(X,bt.length,ph);let s=0;for(let x=0;x<S.N;x++){let m=0;for(let y=0;y<S.N;y++)if(y!==x)m=Math.max(m,S.M[x*S.N+y]);s+=m}s/=S.N||1;if(!best||s>best.s+.004)best={...S,s,ph}}
   const c={key,bt,...best};Object.defineProperty(A,'patC',{value:c,configurable:true,writable:true,enumerable:false});return c}
 const patMed=a=>{const s=[...a].sort((x,y)=>x-y);return s[s.length>>1]};
 /* lanes for one bar: the cheapest path that follows the direction of the pitch, gives one pitch one lane, and keeps the hand in place */
-function patLanes(ns,L,from,home){
-  if(!ns.length)return;const step=dc=>{let d=dc;while(d>9)d-=12;while(d<-9)d+=12;const a=Math.abs(d);return a<1?0:Math.sign(d)*(a<6?1:2)};
+function patLanes(ns,L,from,home,ex){
+  if(!ns.length)return;const step=dc=>{let d=dc;if(!ex){while(d>9)d-=12;while(d<-9)d+=12}const a=Math.abs(d);return a<1?0:Math.sign(d)*(a<6?1:2)};
   const mid=(L-1)/2,V=[],B=[];
   ns.forEach((n,i)=>{const row=[],bk=[];
     for(let l=0;l<L;l++){const stay=.12*Math.abs(l-home)+(Math.abs(l-home)>2?.6:0)+(Math.abs(l-mid)>mid-.1?.08:0);
@@ -43,7 +45,7 @@ function patLanes(ns,L,from,home){
     V.push(row);B.push(bk)});
   let l=V[V.length-1].indexOf(Math.min(...V[V.length-1]));for(let i=ns.length-1;i>=0;i--){ns[i].lane=l;l=B[i][l]}
   // one pitch, one lane inside the bar
-  const by=new Map();for(const n of ns){const p=Math.round(n.c)%12;(by.get(p)||by.set(p,[]).get(p)).push(n)}
+  const by=new Map();for(const n of ns){const p=ex?Math.round(n.c):Math.round(n.c)%12;(by.get(p)||by.set(p,[]).get(p)).push(n)}
   for(const g of by.values()){const m=patMed(g.map(n=>n.lane));for(const n of g)n.lane=m}
 }
 function patShape(n,L,dk,room){ // two-key shapes by default, three keys only on strong beats with room around them
@@ -69,13 +71,19 @@ function patternize(ch,dk,A){
   for(const b of bars){if(!b.g)continue;const g=b.g;
     if(!g.p){ // the vote
       const V=new Map();for(const m of g.m)for(const n of m.ns)(V.get(n.tk)||V.set(n.tk,[]).get(n.tk)).push(n);
-      const two=g.m.length===2,need=two?2:g.m.length/2,tb=bt[Math.max(0,b.i)],bl=tb[1]-tb[0];let p=[...V].filter(([tk,v])=>v.length>=need||(two&&g.m[0].ns.some(n=>n.tk===tk))).map(([tk,v])=>({tk,w:v.length+(tk%12===0?.6:tk%6===0?.3:0),c:patMed(v.map(n=>n.c??60)),size:(z=>z<1.34?1:z<1.9?2:3)(v.reduce((x,n)=>x+(n.size||n.lanes.length||1),0)/v.length),len:patMed(v.map(n=>n.len||0))}));
+      const two=g.m.length===2,need=two?2:g.m.length/2,tb=bt[Math.max(0,b.i)],bl=tb[1]-tb[0];let p=[...V].filter(([tk,v])=>v.length>=need||(two&&g.m[0].ns.some(n=>n.tk===tk))).map(([tk,v])=>({tk,w:v.length+(tk%12===0?.6:tk%6===0?.3:0),c:patMed(v.map(n=>n.c??60)),size:(z=>z<1.34?1:z<1.9?2:3)(v.reduce((x,n)=>x+(n.size||n.lanes.length||1),0)/v.length),len:patMed(v.map(n=>n.len||0)),pit:v.filter(n=>n.pit??ch.pit).length*2>v.length}));
       const keep=[];for(const n of [...p].sort((x,y)=>y.w-x.w||x.tk-y.tk))if(!keep.some(k=>Math.abs(k.tk-n.tk)*bl/12<Math.max(gap,.06)))keep.push(n);p=keep.sort((x,y)=>x.tk-y.tk);
       // a bar that is mostly chords is a chord riff all the way through
       if(p.length>2&&dk!=='easy'&&dk!=='medium'&&p.filter(n=>n.size>1).length>=p.length*.45)for(const n of p)n.size=Math.max(2,n.size);
-      patLanes(p,L,from,g.home);
+      // guitar: listen to every bar of the group at once, so one unclear hit does not bend the line
+      const hp=A.pit?p.filter(n=>n.pit):[];
+      if(hp.length){const ts=hp.map(n=>({t:n.tk*bl/12}));
+        pitPath(ts,hp.map((n,i)=>{const V=new Float32Array(PNOTES),room=hp[i+1]?(hp[i+1].tk-n.tk)*bl/12:1;
+          for(const m of g.m){const k=bt[m.i+Math.floor(n.tk/12)];if(k)pitAt(A.pit,k[0]+(k[1]-k[0])*(n.tk%12)/12,room,V)}return V.map(v=>v/g.m.length)}));
+        hp.forEach((n,i)=>{n.c=ts[i].c;if(dk!=='easy')n.size=ts[i].size})}
+      patLanes(p,L,from,g.home,hp.length===p.length);
       p.forEach((n,i)=>{const room=Math.min(i?(n.tk-p[i-1].tk)*bl/12:9,p[i+1]?(p[i+1].tk-n.tk)*bl/12:9);n.lanes=(room<.15||(dk==='medium'&&n.tk%12))?[n.lane]:patShape(n,L,dk,room)});g.p=p}
-    for(const n of g.p){const k=b.i+Math.floor(n.tk/12);if(!bt[k])continue;const [a,e]=bt[k],t=a+(e-a)*(n.tk%12)/12;if(t<.25||t>A.dur-.1)continue;out.push({t,lanes:[...n.lanes],len:n.len,c:n.c,size:n.size})}
+    for(const n of g.p){const k=b.i+Math.floor(n.tk/12);if(!bt[k])continue;const [a,e]=bt[k],t=a+(e-a)*(n.tk%12)/12;if(t<.25||t>A.dur-.1)continue;out.push({t,lanes:[...n.lanes],len:n.len,c:n.c,size:n.size,pit:n.pit})}
     if(g.p.length)from=g.p[g.p.length-1].lane}
   const ns=[];for(const n of out){const l=ns[ns.length-1];if(l&&n.t-l.t<Math.max(gap,.06))continue;if(l&&l.len)l.len=Math.min(l.len,n.t-l.t-beat*.25);ns.push(n)}
   for(const n of ns)if(n.len<beat*.5)n.len=0;

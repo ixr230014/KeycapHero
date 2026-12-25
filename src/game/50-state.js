@@ -20,7 +20,9 @@ async function loadBuffer(buf,name){
     const b=buf instanceof AudioBuffer?buf:await c.decodeAudioData(buf);if(id!==loadN)return;
     song={buffer:b,name,norm:loudNorm(b),art:art?URL.createObjectURL(art):null};if(art)artHues(art).then(h=>{if(song&&song.buffer===b){song.artH=h;onArt()}}).catch(()=>{});onArt();document.__songbuf=b;applyVol();
     const t=performance.now();
-    const an=await analyze(b,(p,m)=>{if(id===loadN)setStatus(m,p)});if(id!==loadN)return;A=an;
+    let heard=false;const pit=songPitch(b,name,p=>{if(id!==loadN)throw new Error('another song');if(heard)setStatus(`Listening for the notes, ${Math.round(p*100)}%`,p)}).catch(e=>{if(id===loadN)console.warn('pitch detection failed, using the simple detector',e);return null});
+    const an=await analyze(b,(p,m)=>{if(id===loadN)setStatus(m,p)});if(id!==loadN)return;
+    heard=true;an.pit=await Promise.race([pit,new Promise(r=>setTimeout(r,60000,null))]);if(id!==loadN)return;A=an;
     setStatus(`Charted in ${((performance.now()-t)/1000).toFixed(1)} s. Press Start or Space.`,1);
     restoreTab();aiRestore();splitRestore();if(!TAB&&(A.split||PL))S.focus='split';rechart();state='ready';
   }catch(err){if(id!==loadN)return;console.error(err);setStatus('This file could not be decoded. Try an mp3, wav or ogg.',0);state='idle'}
