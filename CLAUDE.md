@@ -16,6 +16,7 @@ Browser rhythm game: keyboard fret lanes, auto-charting from an mp3 (DSP + in-br
 | 30-transcribe | Basic Pitch AI note transcription (bp.js, model/) |
 | 31-stems | SCNet AI stem split (sep.js, sep/), quick DSP split, workers, IndexedDB stems, YIN, vocal/stem events |
 | 32-split-charts | flow grid, `easyFrom`, `splitChart`, `reelChart` (auto part), `quickAuto` |
+| 33-patterns | `patternize`: last step for charts made from audio. Groups bars that sound alike and gives them one rhythm, contour and chord set (never tabs or drums) |
 | 40-tab | Guitar Pro import (alphaTab), `tabAlign` (linear, path, chroma DTW, `drumPick`), tab highlight reel |
 | 41-fret-charts | Clone Hero import (.chart, .mid, .sng, song folders): readers, `chAlign` to the player's mp3, `fretChart`/`fretDrums`, reduction for missing difficulties. Lives in the `TAB` slot (`TAB.T.fr`) |
 | 45-drums | drum charts, demo track stub |

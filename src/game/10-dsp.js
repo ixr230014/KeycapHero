@@ -72,6 +72,19 @@ async function guitarFeatures(x,SR,prog){
 
 /* ---------- analysis: onsets, tempo, beats ---------- */
 const tick=()=>new Promise(r=>setTimeout(r,0));
+/* Does the music repeat at the tempo we found? Autocorrelation can lock on to 3/4 or 4/3 of the real tempo; the riff then never lines up with the bars.
+   Compares how strongly the song repeats after 4 and 8 beats at related tempos and returns a better beat length (s), or 0 to keep the current one. */
+function barPeriod(g,oh,fps,lat,ps,dur){
+  const dt=.04,n=Math.floor(dur/dt),D=13,nc=g.chroma.length/12,F=new Float32Array(n*D),mu=new Float32Array(D);if(n<900)return 0;
+  for(let i=0;i<n;i++){const f=Math.max(0,Math.min(nc-1,Math.round((i*dt-g.lat)*g.fps))),o=Math.round((i*dt-lat)*fps);let s=1e-9,m=0;
+    for(let j=0;j<12;j++)s+=g.chroma[f*12+j]**2;s=Math.sqrt(s);for(let j=0;j<12;j++)F[i*D+j]=g.chroma[f*12+j]/s;
+    for(let k=-2;k<=2;k++)m=Math.max(m,oh[o+k]||0);F[i*D+12]=Math.sqrt(m)*.6;for(let j=0;j<D;j++)mu[j]+=F[i*D+j]/n}
+  let e=1e-9;for(let i=0;i<n;i++)for(let j=0;j<D;j++){F[i*D+j]-=mu[j];e+=F[i*D+j]**2}
+  const memo=new Map(),rep=L=>{if(memo.has(L))return memo.get(L);let s=0;for(let i=0;i<(n-L)*D;i++)s+=F[i]*F[i+L*D];s=s/e*n/(n-L);memo.set(L,s);return s};
+  const near=T=>{const c=T/dt,w=Math.max(1,Math.round(c*.015));let b=-1,at=0;for(let L=Math.round(c)-w;L<=Math.round(c)+w;L++)if(rep(L)>b){b=rep(L);at=L}return [b,at*dt]};
+  const score=p=>{const a=near(4*p),b=near(8*p);return {v:Math.max(0,a[0])+Math.max(0,b[0]),p:b[1]/8}},cur=score(ps);let best=null;
+  for(const m of [4/3,3/4,3/2,2/3]){let p=ps*m;if(p>60/70)p/=2;if(p<60/210)p*=2;const s=score(p);if(!best||s.v>best.v)best=s}
+  return best&&best.v>.2&&best.v>1.8*cur.v+.05?best.p:0}
 async function analyze(buffer,prog,lite){
   const SR=22050,N=1024,H=256,fps=SR/H;
   const off=new OfflineAudioContext(1,Math.ceil(buffer.duration*SR),SR);
@@ -115,6 +128,7 @@ async function analyze(buffer,prog,lite){
   if(bestL>minL&&bestL<maxL){const a=acw[bestL-1],b=acw[bestL],c=acw[bestL+1],den=a-2*b+c;if(den<0)per=bestL+.5*(a-c)/den}
   // beat tracking: dynamic programming
   prog(.4,'Beat tracking');await tick();
+  const dur=buffer.duration,lat=N/(2*SR)+.005,track=per=>{
   const sc=new Float32Array(nF),bk=new Int32Array(nF).fill(-1),tight=80;
   for(let t=0;t<nF;t++){
     const lo=Math.max(0,Math.round(t-2*per)),hi=t-Math.round(per/2);let bs=-1e9,bi=-1;
@@ -122,11 +136,12 @@ async function analyze(buffer,prog,lite){
     if(bi>=0&&bs>0){sc[t]=oh[t]+bs;bk[t]=bi}else sc[t]=oh[t]}
   let end=nF-1,em=-1;for(let t=Math.max(0,nF-Math.round(per));t<nF;t++)if(sc[t]>em){em=sc[t];end=t}
   let bf=[];for(let t=end;t>=0;t=bk[t])bf.push(t);bf.reverse();
-  const ps2=per/fps,dur=buffer.duration;
-  const lat=N/(2*SR)+.005;let beats=bf.map(f=>f/fps+lat);
+  const ps2=per/fps;let beats=bf.map(f=>f/fps+lat);
   if(beats.length<4){beats=[];for(let t=0;t<dur;t+=ps2)beats.push(t)}
   while(beats[0]-ps2>-ps2*.5)beats.unshift(beats[0]-ps2);
   while(beats[beats.length-1]+ps2<dur+ps2)beats.push(beats[beats.length-1]+ps2);
+  return beats};
+  let beats=track(per);
   // peak picking
   prog(.44,'Picking notes');
   const mw=Math.round(fps*.5),peaks=[];
@@ -160,6 +175,7 @@ async function analyze(buffer,prog,lite){
   const sst=Math.max(1,Math.round(fps/4)),sn=Math.floor(nF/sst),sf=new Float32Array(sn*NB);
   for(let i=0;i<sn;i++)for(let f=i*sst;f<(i+1)*sst;f++)for(let b=0;b<NB;b++)sf[i*NB+b]+=bands[f*NB+b]/sst;
   const g=lite?null:await guitarFeatures(x,SR,p=>prog(.46+.54*p,'Isolating guitar layer'));
+  if(g){const p=barPeriod(g,oh,fps,lat,per/fps,dur);if(p){per=p*fps;beats=track(per)}}
   prog(1,'Done');
   return {dur,fps,rms,beats,bpm:60*fps/per,peaks,ov,g,oh,drums,hiE,lat,sf,sfps:fps/sst};
 }
