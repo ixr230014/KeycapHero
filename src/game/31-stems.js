@@ -162,10 +162,11 @@ function runSplit(){
     for(let i=0;i<ks.length;i++){const k=ks[i],q=mono[k==='melody'?'other':k],sb=new AudioBuffer({numberOfChannels:1,length:q.length,sampleRate:22050}),f=new Float32Array(q.length);
       for(let j=0;j<q.length;j++)f[j]=q[j]/32767;sb.copyToChannel(f,0);
       ev[k]=await stemEvents(k,sb,p=>{jobChk(.85+.15*(i+p)/ks.length);setStatus(`Stage 3/3 · Charting the ${SPARTS[k].toLowerCase()} stem`,.85+.15*(i+p)/ks.length)})}
+    if(song!==sNow)return;
     const nps=k=>ev[k].filter(e=>!(e.pk<=.2)).length/A.dur,cover=k=>{const w=new Set(ev[k].filter(e=>!(e.pk<=.2)).map(e=>Math.floor(e.t/8)));return w.size/Math.ceil(A.dur/8)};
     const sparse=k=>nps(k)<.6||cover(k)<.35,dens={};for(const k of ks)dens[k]={nps:+nps(k).toFixed(2),cover:+cover(k).toFixed(2)};
     const parts=['vocals',...(sparse('melody')||sparse('bass')?['mb']:['melody','bass'])];
     const sp={v:SPLITV,ev,parts,dens,be,m};A.split=sp;try{localStorage.setItem(splitKey(m),JSON.stringify(sp))}catch(e){}
-    return sp})().then(sp=>{splitRun=null;SPLIT_BG=false;document.body.classList.remove('splitting');jobEnd();if(!sp)return;const inGame=state==='play'||state==='pause'||state==='done';setStatus(`Split into ${sp.parts.length+1} parts (${{quick:'quick',fast:'AI fast',best:'AI best'}[sp.m]}).${inGame?' The split chart is ready from the menu.':' Press Start or Space.'}`,1);if(!inGame)rechart()})
-    .catch(e=>{splitRun=null;SPLIT_BG=false;document.body.classList.remove('splitting');jobEnd();const c=/cancelled/.test(e.message);if(!c)console.error(e);setStatus(c?(S.focus==='tab'?'Using the tab, AI split stopped.':'Stem split cancelled.'):'Stem split failed: '+(e.message||e),0);if(S.focus!=='tab')S.focus='guitar';rechart()});
+    return sp})().then(sp=>{splitRun=null;SPLIT_BG=false;document.body.classList.remove('splitting');jobEnd();if(song!==sNow){if(A&&state==='ready')rechart();return}if(!sp)return;const inGame=state==='play'||state==='pause'||state==='done';setStatus(`Split into ${sp.parts.length+1} parts (${{quick:'quick',fast:'AI fast',best:'AI best'}[sp.m]}).${inGame?' The split chart is ready from the menu.':' Press Start or Space.'}`,1);if(!inGame)rechart()})
+    .catch(e=>{splitRun=null;SPLIT_BG=false;document.body.classList.remove('splitting');jobEnd();if(song!==sNow){if(A&&state==='ready')rechart();return}const c=/cancelled/.test(e.message);if(!c)console.error(e);setStatus(c?(S.focus==='tab'?'Using the tab, AI split stopped.':'Stem split cancelled.'):'Stem split failed: '+(e.message||e),0);if(S.focus!=='tab')S.focus='guitar';rechart()});
 }

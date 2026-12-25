@@ -62,6 +62,58 @@ function drumPick(T,A,R,mkWarp,pts,val){try{
   R.dcand={dR:+dR.toFixed(3),dD:+dD.toFixed(3),oR:+oR.toFixed(3),oD:+oD.toFixed(3)};
   if((dD>dR*1.25&&oD>=oR*.9)||(dD>dR*1.6&&oD>=oR*.8)){D.conf=R.conf;D.cand=R.cand;D.dcand=R.dcand;return D}
   return R}catch(e){console.warn('drum align',e);return R}}
+// Whole-song offset search. The matchers above commit to one straight line or to the opening section, so when the tab's tempo is off
+// by a fraction of a percent in only part of the song, a repeat of the riff a few bars away can win. Here every offset stays open:
+// kick, snare and onset evidence adds up along slowly drifting paths over the full song, and only the true offset scores throughout.
+const WSC=[.955,.97,.985,1,1.015,1.03,1.045],WSC2=Array.from({length:17},(_,i)=>+(1.03**(i-8)).toFixed(4));
+function widePick(T,A,R,mkWarp,pts,dt,SC){try{const chr=dt&&dt.cs;
+  const fps=A.fps,lat=A.lat||0,n=A.oh.length,step=2,dr=T.drums||[],inK=(...k)=>dr.filter(e=>k.includes(e.key)).map(e=>e.t);
+  const norm=E=>{let m=0,v=0;for(const x of E)m+=x;m/=n;for(const x of E)v+=(x-m)**2;const sd=Math.sqrt(v/n)||1;return E.map(x=>Math.min(4,(x-m)/sd))};
+  const imp=kind=>{const E=new Float32Array(n);for(const e of A.drums||[]){if(e.kind!==kind)continue;const f=Math.round((e.t-lat)*fps),w=Math.min(3,e.s||1);
+    for(let k=-3;k<=3;k++)if(f+k>=0&&f+k<n)E[f+k]=Math.max(E[f+k],w*(1-Math.abs(k)/4))}return norm(E)};
+  const src=[[pts,norm(Float32Array.from(A.oh))],[inK(35,36),imp('kick')],[inK(37,38,40),imp('snare')]].filter(([P])=>P.length>=20);
+  const last=Math.max(...src.map(([P])=>P[P.length-1])),nA=Math.ceil(last/step)+1;if(!src.length||nA<8)return R;
+  const win=src.map(([P])=>Array.from({length:nA},(_,i)=>P.filter(t=>t>=(i-1)*step&&t<(i+1)*step)));
+  // evidence for window i when tab time t sits at audio time s*t+o; notes outside the recording cost a little
+  // the search uses at most 20 notes per source and window to stay quick; the refinement below uses them all
+  const thin=win.map(w=>w.map(P=>{const k=Math.ceil(P.length/20);return k>1?P.filter((_,i)=>i%k===0):P}));
+  const ev=(i,s,o,wn=win)=>{let v=0;for(let q=0;q<src.length;q++){const P=wn[q][i],E=src[q][1];if(!P.length)continue;let a=0;
+    for(const t of P){const x=(s*t+o)*fps,k=Math.floor(x);a+=k<0||k>=n-1?-.3:E[k]+(E[k+1]-E[k])*(x-k)}v+=a/Math.sqrt(P.length)}return v};
+  // windows squeezed or stretched beyond reason (notes piled on one loud hit) count against a pick
+  const evS=(i,s,o)=>s<.6||s>1.6?-1:ev(i,s,o);
+  const total=f=>{let v=0;for(let i=0;i<nA;i++){const a=(i-1)*step,b=(i+1)*step,s=(f(b)-f(a))/(b-a);v+=evS(i,s,f(a)-s*a)}return v/nA};
+  // a tab can leave out a repeat the recording plays: at a high cost the path may skip ahead, never back.
+  // state: offset at the window centre x local tempo ratio. Offsets follow the ratio, may wobble a few frames, and the ratio may change at a cost
+  const nS=SC.length,lo=-15,nD=Math.ceil(60*fps),jmp=30+5*src.length,K=3,pen=.2,swc=3,off=j=>lo+j/fps,bk=[];let cur=null;
+  for(let i=0;i<nA;i++){const c=i*step,nx=new Float32Array(nS*nD),b=new Int32Array(nS*nD);let top=null,tk=null,far=null,fk=null;
+    if(cur){top=new Float32Array(nD).fill(-1e9);tk=new Uint8Array(nD);for(let q=0;q<nS;q++)for(let j=0;j<nD;j++)if(cur[q*nD+j]>top[j]){top[j]=cur[q*nD+j];tk[j]=q}
+      far=new Float32Array(nD);fk=new Int32Array(nD);let m=-1e9,mk=0;for(let j=0;j<nD;j++){far[j]=m-jmp;fk[j]=mk;if(top[j]>m){m=top[j];mk=tk[j]*nD+j}}}
+    for(let q=0;q<nS;q++){const s=SC[q],sh=Math.round((s-1)*step*fps);
+      for(let j=0;j<nD;j++){let bv=0,bj=0;
+        if(cur){bv=-1e9;for(let d=-K;d<=K;d++){const k=j-sh+d;if(k<0||k>=nD)continue;const p=pen*Math.abs(d),v=cur[q*nD+k]-p,w=top[k]-swc-p;if(v>bv){bv=v;bj=q*nD+k}if(w>bv){bv=w;bj=tk[k]*nD+k}}if(far[j]>bv){bv=far[j];bj=fk[j]}}
+        nx[q*nD+j]=bv+ev(i,s,off(j)+c-s*c,thin);b[q*nD+j]=bj}}
+    cur=nx;bk.push(b)}
+  let j=0;for(let k=1;k<cur.length;k++)if(cur[k]>cur[j])j=k;const path=new Array(nA),sp=new Array(nA);
+  for(let i=nA-1;i>=0;i--){path[i]=off(j%nD);sp[i]=SC[Math.floor(j/nD)];j=bk[i][j]}
+  // sub-frame refinement, then a running median so one noisy window can't bend the beat
+  const fine=path.map((o,i)=>{let bv=-1e9,bo=o;for(let e=-.04;e<=.0401;e+=.004){const v=ev(i,sp[i],o+e+(1-sp[i])*i*step)-Math.abs(e)*5;if(v>bv){bv=v;bo=o+e}}return bo});
+  const sm=fine.map((_,i)=>{const w=[];for(let k=Math.max(0,i-2);k<=Math.min(nA-1,i+2);k++)w.push(fine[k]-(k-i)*step*(sp[i]-1));w.sort((a,b)=>a-b);return w[w.length>>1]});
+  const Wd={a:lat,s:1,sm,seg:step,lf:1,path:1,av2:1,av3:1,av4:1,wide:1},f=al=>{const W=mkWarp(al);return t=>W(t)-lat};
+  const eR=total(f(R)),eW=total(f(Wd)),cR=chr?chr(f(R)):0,cW=chr?chr(f(Wd)):0;
+  // match report for a pick: timing evidence overall and per 24 s block, and how far its harmony beats the same tab at wrong offsets
+  const rep=al=>{const W=f(al),bl=[],m=[],inA=t=>W(t)>=0&&W(t)<=A.dur;let e=0,n0=0,out=0;
+    for(let i=0;i+4<=nA;i+=12){let v=0,c=0;for(let k=i;k<Math.min(nA,i+12);k++){if(!inA(k*step))continue;const a=(k-1)*step,b=(k+1)*step,s=(W(b)-W(a))/(b-a);v+=evS(k,s,W(a)-s*a);c++}
+      if(c>=4){bl.push(+(v/c).toFixed(2));e+=v;n0+=c}else out++}
+    let z=0;if(chr){for(let k=1;k<=24;k++){const o=(k<13?-1:1)*((k%12)*3.37+5);m.push(chr(t=>((W(t)+o)%A.dur+A.dur)%A.dur,inA))}const u=m.reduce((a,b)=>a+b)/24,sd=Math.sqrt(m.reduce((a,b)=>a+(b-u)**2,0)/24)||1;z=(chr(W,inA)-u)/sd}
+    return {e:+(n0?e/n0:0).toFixed(2),z:+z.toFixed(1),bl,out}};
+  R.wcand=Wd.wcand={eR:+eR.toFixed(3),eW:+eW.toFixed(3),cR:+cR.toFixed(3),cW:+cW.toFixed(3)};
+  // replace the earlier pick only on clearly better timing, or somewhat better timing that the harmony confirms
+  if((eR<=0&&eW>.5)||(eW>eR*1.15&&cW>=cR-.02)||(eW>eR*1.04&&cW>=cR+.02)){Wd.conf=R.conf;Wd.cand=R.cand;Wd.dcand=R.dcand;Wd.m=rep(Wd);return Wd}
+  R.m=rep(R);return R}catch(e){console.warn('wide align',e);return R}}
+// does the tab belong to this recording? A wrong tab can still collect timing evidence on a steady beat, but its harmony then fits no better
+// than at random offsets. 'part': right song, but a good share of it does not line up. off: share of 24 s blocks with little evidence
+function tabVerdict(al){const m=al.m;if(!m)return {ok:'part',off:1};const s=[...m.bl].sort((a,b)=>a-b),ref=s[Math.floor(s.length*.75)]||0,nb=m.bl.length+m.out,off=nb?(m.bl.filter(v=>v<.25*ref).length+m.out)/nb:1;
+  return {ok:m.e<2||m.z<4||m.bl.length<3?'no':off>.2?'part':'yes',off:+off.toFixed(2)}}
 function tabAlign(T,A){
   const fps=A.fps,oh=A.oh,n=oh.length,env=new Float32Array(n);
   for(let i=0;i<n;i++)env[i]=Math.max(oh[i],i?oh[i-1]*.7:0,i<n-1?oh[i+1]*.7:0);
@@ -98,7 +150,12 @@ function tabAlign(T,A){
   const linA=pconf>conf*1.08?{a:best.a+(A.lat||0),s:best.s,conf:pconf,sm:pth,seg:step,lf:1,path:1,av2:1,av3:1,av4:1}:{a:best.a+(A.lat||0),s:best.s,conf,sm,seg,lf:1,av2:1,av3:1,av4:1};
   // second candidate: chroma DTW gives a coarse map that survives tempo-marking quirks and bar-level onset ambiguity,
   // then the same onset Viterbi refines it within +-0.5 s. Pick whichever agrees better on onsets and harmony.
-  try{const dt=chromaDTW(T,A);if(dt){const lin=mkWarp(linA),gs=dt.g,om=dt.off,Ref=t=>t+lerpA(gs,om,t);
+  let dtc=null;
+  const done=al=>{const base=drumPick(T,A,al,mkWarp,pts,val);let r=widePick(T,A,base,mkWarp,pts,dtc,WSC),v=tabVerdict(r);
+    // no good match: a section's tempo may be marked far off, so allow much larger tempo ratios before giving up
+    if(v.ok!=='yes'||v.off>.1){const r2=widePick(T,A,{...base},mkWarp,pts,dtc,WSC2),v2=tabVerdict(r2),rank={no:0,part:1,yes:2};if(rank[v2.ok]>rank[v.ok]||(v2.ok===v.ok&&v2.off<v.off)){r=r2;v=v2}}
+    Object.assign(r,v,{av5:1,av6:1});return r};
+  try{const dt=chromaDTW(T,A);if(dt){dtc=dt;const lin=mkWarp(linA),gs=dt.g,om=dt.off,Ref=t=>t+lerpA(gs,om,t);
     const Dd=[];for(let d=-.5;d<=.5001;d+=.02)Dd.push(d);const em2=[];
     for(let i=0;i<nA;i++){const c=i*step,P=pts.filter(t=>t>=c-step&&t<c+step);const row=new Float32Array(Dd.length);
       if(P.length>=6){let mx=0;for(let j=0;j<Dd.length;j++){let v=0;for(const t of P)v+=val(Ref(t)+Dd[j]);row[j]=v/P.length;if(row[j]>mx)mx=row[j]}if(mx>0)for(let j=0;j<Dd.length;j++)row[j]/=mx}
@@ -114,8 +171,8 @@ function tabAlign(T,A){
     const ons=W=>{let v=0;for(const t of pts)v+=val(W(t)-(A.lat||0));return v/pts.length},ch=W=>dt.cs(t=>W(t)-(A.lat||0));
     const oL=ons(lin),oD=ons(dw),cL=ch(lin),cD=ch(dw),sL=Math.log(oL+1e-9)+8*cL,sD=Math.log(oD+1e-9)+8*cD;
     linA.cand={oL:+oL.toFixed(3),oD:+oD.toFixed(3),cL:+cL.toFixed(3),cD:+cD.toFixed(3)};
-    if(sD>sL&&oD>=oL*.97){dtwA.conf=oD/(all[all.length>>1]||1e-9);dtwA.cand=linA.cand;return drumPick(T,A,dtwA,mkWarp,pts,val)}}}catch(e){console.warn('dtw align',e)}
-  return drumPick(T,A,linA,mkWarp,pts,val);
+    if(sD>sL&&oD>=oL*.97){dtwA.conf=oD/(all[all.length>>1]||1e-9);dtwA.cand=linA.cand;return done(dtwA)}}}catch(e){console.warn('dtw align',e)}
+  return done(linA);
 }
 function lerpA(g,v,t){if(t<=g[0])return v[0];const n=g.length;if(t>=g[n-1])return v[n-1];const st=g[1]-g[0],x=(t-g[0])/st,i=Math.floor(x),r=x-i;return v[i]*(1-r)+v[i+1]*r}
 // chroma DTW between tab (pitch classes of sounding notes) and the guitar-band chroma of the audio; open begin and end
@@ -140,7 +197,7 @@ function chromaDTW(T,A){
   const g=[],raw=[];let p=0;for(let t=0;t<=tEnd+1;t+=1){const f=t*fs;while(p<ti.length-1&&ti[p+1]<=f)p++;const a=aj[p]/fs+glat;g.push(t);raw.push(a-t)}
   const off=raw.map((_,k)=>{const w=raw.slice(Math.max(0,k-7),k+8).sort((a,b)=>a-b);return w[w.length>>1]});
   const tq=.1,L=Math.floor(tEnd/tq)+1,{X:Xq,ok:okq}=tabC(tq,L);
-  const cs=W=>{let v=0,c=0;for(let i=0;i<L;i++){if(!okq[i])continue;const f=Math.max(0,Math.min(nG-1,Math.round((W(i*tq)-glat)*gf)));let s=0,d=0;for(let k=0;k<12;k++){const y=G.chroma[f*12+k];s+=y*y;d+=Xq[i*12+k]*y}if(s>1e-12)v+=d/Math.sqrt(s);c++}return c?v/c:0};
+  const cs=(W,use)=>{let v=0,c=0;for(let i=0;i<L;i++){if(!okq[i]||(use&&!use(i*tq)))continue;const f=Math.max(0,Math.min(nG-1,Math.round((W(i*tq)-glat)*gf)));let s=0,d=0;for(let k=0;k<12;k++){const y=G.chroma[f*12+k];s+=y*y;d+=Xq[i*12+k]*y}if(s>1e-12)v+=d/Math.sqrt(s);c++}return c?v/c:0};
   return {g,off,cs};
 }
 function mkWarp(al){const {a,s,sm,seg}=al;
