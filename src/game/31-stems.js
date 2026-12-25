@@ -1,7 +1,9 @@
 /* ---------- AI stem split: SCNet (MIT weights) in the browser, then one chart per part ---------- */
 let sepP=null,splitRun=null;
 const loadSep=()=>sepP||(sepP=(window.KHSep?Promise.resolve():loadScript('sep.js')).then(()=>window.KHSep).catch(e=>{sepP=null;throw e}));
-const SPARTS={auto:'Harmony + Melody',bass:'Bass',drums:'Drums',vocals:'Harmony + Melody',melody:'Harmony + Melody',mb:'Harmony + Melody'};
+const SPARTS={auto:'Auto mix',melody:'Guitars (harmony + melody)',vocals:'Vocal topline',bass:'Bass',drums:'Drums',mb:'Guitars + bass'};
+// instruments the player can lock: every stem that produced notes
+const splitHas=(sp,k)=>!!(sp&&sp.ev&&sp.ev[k]&&sp.ev[k].length),splitPicks=sp=>['auto',...['melody','vocals','bass','drums'].filter(k=>splitHas(sp,k))];
 const SPLITV=2,splitKey=m=>'kh-split1:'+(m&&m!=='best'?m+':':'')+song.name,stemKey=(m,b)=>({best:'v1:',fast:'f1:',quick:'q1:'}[m])+song.name+':'+Math.round(b.duration*10);
 const splitMs=()=>S.splitM==='auto'||!S.splitM?['best','fast']:[S.splitM];
 function splitRestore(){setTimeout(loadCancel,0);for(const m of splitMs())try{const c=JSON.parse(localStorage.getItem(splitKey(m))||'null');if(c&&c.v===SPLITV){A.split={...c,m};return}}catch(e){}}
@@ -62,7 +64,7 @@ async function loadCancel(){if(!song||song.cs)return;const sNow=song;const d=awa
   for(const k of ['drums','bass','other','vocals']){const L=d[k][0].length,ab=new AudioBuffer({numberOfChannels:2,length:L,sampleRate:d.sr});for(let c=0;c<2;c++){const q=d[k][c],f=new Float32Array(L);for(let i=0;i<L;i++)f[i]=q[i]/32767;ab.copyToChannel(f,c)}cs[k]=ab}
   song.cs=cs}
 function dropStems(){if(!song||!song.cs||!chart||effFocus()!=='split'||!A||!A.split||A.split.m==='quick')return [];
-  if(chart.drums)return ['drums'];if(chart.focus==='split auto')return [];const part=A.split.parts.includes(S.splitPart)?S.splitPart:A.split.parts[0];
+  if(chart.drums)return ['drums'];if(chart.focus==='split auto')return [];const part=S.splitPart;
   return part==='vocals'?['vocals']:part==='bass'?['bass']:part==='mb'?['other','bass']:['other']}
 // split stems kept in the browser (IndexedDB, mono 22.05 kHz, 16-bit) so charts can be rebuilt without splitting again
 const idb=()=>new Promise((res,rej)=>{const q=indexedDB.open('keycap-hero',1);q.onupgradeneeded=()=>q.result.createObjectStore('stems');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});
