@@ -1,8 +1,8 @@
-/* ---------- Clone Hero chart import (.chart, .mid, .sng) ----------
+/* ---------- Clone Hero chart import (.chart, .mid, .sng, .zip, folders) ----------
    A chart becomes the same kind of object as a tab (TAB.T), with T.fr holding the human charts:
    T.fr = {charter, title, artist, parts:{id:{n, d:{expert:[[t, mask, len, metric]]}, sp:[[t0, t1]]}}, dr:{expert:[[t, key, metric]]}, drSp}
    mask bit 0 = open strum, bits 1-5 = the five frets. Times are chart seconds; the align map takes them to the recording. */
-const CHX=/\.(chart|midi?|sng)$/i,AUX=/\.(mp3|ogg|opus|wav|m4a|flac)$/i,DKS=['expert','hard','medium','easy'];
+const CHX=/\.(chart|midi?|sng|zip)$/i,AUX=/\.(mp3|ogg|opus|wav|m4a|flac)$/i,DKS=['expert','hard','medium','easy'];
 const CHPARTS={gtr:'Lead guitar',coop:'Co-op guitar',rhy:'Rhythm guitar',bass:'Bass',keys:'Keys'};
 const chText=u=>u[0]===0xFF&&u[1]===0xFE?new TextDecoder('utf-16le').decode(u):u[0]===0xFE&&u[1]===0xFF?new TextDecoder('utf-16be').decode(u):new TextDecoder().decode(u);
 // .sng container: metadata pairs plus files, each masked with a 16-byte key
@@ -17,6 +17,22 @@ function sngOpen(u){
     if(at+len>u.length)throw new Error('This .sng file is cut short.');
     files[nm]=()=>{const o=u.slice(at,at+len);for(let i=0;i<len;i++)o[i]^=mk[i&15]^(i&255);return o}}
   return {meta,files}}
+// .zip: entries become file-like objects, inflated only when read
+async function zipOpen(f){
+  const u=new Uint8Array(await f.arrayBuffer()),v=new DataView(u.buffer),td=new TextDecoder(),out=[],bad=()=>new Error('This .zip file could not be read.');
+  let e=u.length-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw bad();
+  let n=v.getUint16(e+10,true),p=v.getUint32(e+16,true);if(p===0xFFFFFFFF||n===0xFFFF)throw new Error('This .zip file is too large. Unzip it and choose the folder.');
+  while(n--){if(p+46>u.length||v.getUint32(p,true)!==0x02014b50)throw bad();
+    const fl=v.getUint16(p+8,true),how=v.getUint16(p+10,true),len=v.getUint32(p+20,true),nl=v.getUint16(p+28,true),at=v.getUint32(p+42,true),full=td.decode(u.subarray(p+46,p+46+nl)).replace(/\\/g,'/');p+=46+nl+v.getUint16(p+30,true)+v.getUint16(p+32,true);
+    const cut=full.lastIndexOf('/'),name=full.slice(cut+1);if(!name||/^\._/.test(name)||full.startsWith('__MACOSX/'))continue;
+    const arrayBuffer=async()=>{if(fl&1)throw new Error('This .zip file has a password.');if(how!==0&&how!==8)throw new Error('This .zip file uses an unusual compression. Unzip it and choose the folder.');
+      const a=at+30+v.getUint16(at+26,true)+v.getUint16(at+28,true),d=u.slice(a,a+len);return how?new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer():d.buffer};
+    out.push({f:{name,type:'',arrayBuffer,text:async()=>td.decode(await arrayBuffer())},dir:f.name+'/'+full.slice(0,Math.max(0,cut))})}
+  return out}
+async function chExpand(L,bad){const out=[];for(const x of L){if(!/\.zip$/i.test(x.f.name)){out.push(x);continue}try{out.push(...await zipOpen(x.f))}catch(e){if(!bad)throw e;console.error(e);bad.push(x.f.name+': '+e.message)}}return out}
+// files chosen with a folder picker keep their folder
+const dirFiles=fs=>[...fs].map(f=>({f,dir:(f.webkitRelativePath||'').split('/').slice(0,-1).join('/')}));
+const chIni=L=>{const i=L.find(y=>/^song\.ini$/i.test(y.f.name));return i?i.f.text().then(iniRead):null};
 function iniRead(s){const m={};for(const l of s.split(/\r?\n/)){const q=l.match(/^\s*([^=;[]+?)\s*=\s*(.*?)\s*$/);if(q)m[q[1].toLowerCase()]=q[2]}return m}
 // both readers return {res, tempos:[[tick,bpm]], sigs:[[tick,num,den]], meta, tr:{part:{dk:[[tick,code,len]]}}, sp:{part:[[tick,len]]}, snap}
 function chartRead(txt){
@@ -73,8 +89,10 @@ function chBuild(R,ini){
   const beats=[];for(let k=0;k<=last+4*res;k+=res)beats.push(sec(k));
   return {fr,off,title:fr.title,artist:fr.artist,tracks:[],beats,bars:[],drums:top?fr.dr[top].map(([t,key,metric])=>({t,key,s:1,metric})):[]}}
 const chParse=(name,u,ini)=>chBuild(/\.chart$/i.test(name)?chartRead(chText(u)):midRead(u),ini);
-// one chart file (a File, or bytes with a name) -> T, plus whatever came along inside an .sng
+// one chart file, .zip or folder ({name, L}) -> T, plus whatever came along inside an .sng
 async function chRead(f){
+  if(/\.zip$/i.test(f.name)||f.L){const L=f.L||await zipOpen(f),x=L.find(y=>/^notes\.(chart|mid)$/i.test(y.f.name))||L.find(y=>CHX.test(y.f.name)&&!/\.zip$/i.test(y.f.name));if(!x)throw new Error('There is no chart inside.');
+    return /\.sng$/i.test(x.f.name)?chRead(x.f):{T:chParse(x.f.name,new Uint8Array(await x.f.arrayBuffer()),await chIni(L.filter(y=>y.dir===x.dir)))}}
   const u=new Uint8Array(await f.arrayBuffer());if(!/\.sng$/i.test(f.name))return {T:chParse(f.name,u,null)};
   const {meta,files}=sngOpen(u),nm=files['notes.chart']?'notes.chart':'notes.mid';if(!files[nm])throw new Error('There is no chart inside this .sng file.');
   return {T:chParse(nm,files[nm](),meta),files}}
@@ -179,16 +197,17 @@ async function chMix(au){ // au: [{n, get}] -> bytes
   for(let k=0;k<2;k++){const d=o.getChannelData(k);for(const b of bs){const s=b.getChannelData(Math.min(k,b.numberOfChannels-1));for(let i=0;i<s.length;i++)d[i]+=s[i]}for(let i=0;i<n;i++)pk=Math.max(pk,Math.abs(d[i]))}
   if(pk>1)for(let k=0;k<2;k++){const d=o.getChannelData(k);for(let i=0;i<n;i++)d[i]/=pk}return wavOf(o)}
 async function chSongs(L){
-  if(state==='play'||state==='pause')return;getCtx();const buf=u=>u.buffer.slice(u.byteOffset,u.byteOffset+u.byteLength),used=new Set(),dirs=new Set(),jobs=[],bad=[];
+  if(state==='play'||state==='pause')return;getCtx();const bad=[];if(L.some(x=>/\.zip$/i.test(x.f.name)))setStatus('Opening the .zip',0);L=await chExpand(L,bad);const buf=u=>u.buffer.slice(u.byteOffset,u.byteOffset+u.byteLength),used=new Set(),dirs=new Set(),jobs=[];
   for(const x of L.filter(x=>CHX.test(x.f.name))){
     // a folder can hold the same chart as .chart and .mid: take one
     const sng=/\.sng$/i.test(x.f.name);if(!sng&&dirs.has(x.dir))continue;
     try{setStatus('Reading '+x.f.name,0);await tick();let T,au,art,sure=true;
-      if(sng){const r=await chRead(x.f);T=r.T;au=Object.keys(r.files).filter(n=>STEMRX.test(n)&&AUX.test(n)).map(n=>({n,get:async()=>buf(r.files[n]())}));const c=Object.keys(r.files).find(n=>/^album\.(jpe?g|png)$/.test(n));if(c)art=new Blob([r.files[c]()])}
-      else{dirs.add(x.dir);const sib=L.filter(y=>y.dir===x.dir),ini=sib.find(y=>/^song\.ini$/i.test(y.f.name));T=chParse(x.f.name,new Uint8Array(await x.f.arrayBuffer()),ini&&iniRead(await ini.f.text()));
+      if(sng){const r=await chRead(x.f);T=r.T;const an=Object.keys(r.files).filter(n=>AUX.test(n)),st=an.filter(n=>STEMRX.test(n));au=(st.length?st:an.filter(n=>!/^(preview|crowd)/.test(n)).slice(0,1)).map(n=>({n,get:async()=>buf(r.files[n]())}));const c=Object.keys(r.files).find(n=>/^album\.(jpe?g|png)$/.test(n));if(c)art=new Blob([r.files[c]()])}
+      else{dirs.add(x.dir);const sib=L.filter(y=>y.dir===x.dir);T=chParse(x.f.name,new Uint8Array(await x.f.arrayBuffer()),await chIni(sib));
         let a=sib.filter(y=>STEMRX.test(y.f.name)&&AUX.test(y.f.name));if(!a.length){a=sib.filter(y=>AUX.test(y.f.name)&&!/^(preview|crowd)/i.test(y.f.name)).slice(0,1);sure=false}
-        a.forEach(y=>used.add(y.f));au=a.map(y=>({n:y.f.name,get:()=>y.f.arrayBuffer()}));const c=sib.find(y=>/^album\.(jpe?g|png)$/i.test(y.f.name));if(c)art=c.f}
+        a.forEach(y=>used.add(y.f));au=a.map(y=>({n:y.f.name,get:()=>y.f.arrayBuffer()}));const c=sib.find(y=>/^album\.(jpe?g|png)$/i.test(y.f.name));if(c)art=new Blob([await c.f.arrayBuffer()])}
       jobs.push({x,T,au,art,sure})}catch(e){console.error(e);bad.push(x.f.name+': '+e.message)}}
+  if(!jobs.length&&!bad.length&&!L.some(x=>AUX.test(x.f.name)))bad.push('No songs or charts found there.');
   let first=null;
   for(const j of jobs){
     if(!j.au.length){ // a chart alone belongs to the song that is open
