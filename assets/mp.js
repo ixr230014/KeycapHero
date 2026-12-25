@@ -187,10 +187,10 @@ async function syncClock(){
 /* ---------- parts the host can chart ---------- */
 function hostParts(){
   const P=[];if(!K.A)return P;
-  if(K.A.split&&!K.splitRun&&K.reelChart)P.push({id:'split:auto',label:K.SPARTS.auto||'Harmony + Melody',set:{focus:'split',inst:'guitar',splitPart:'auto'}});
-  else if(K.A.qsplit&&K.reelChart)P.push({id:'split:auto',label:(K.SPARTS.auto||'Harmony + Melody')+' (quick split)',set:{focus:'split',inst:'guitar',splitPart:'auto'}});
-  /* split parts: Harmony + Melody (auto reel), Bass, Drums only (genre-agnostic names, per Eli) */
-  if(K.A.split&&!K.splitRun){if(K.A.split.parts.includes('bass'))P.push({id:'split:bass',label:K.SPARTS.bass||'Bass',set:{focus:'split',inst:'guitar',splitPart:'bass'}});
+  if(K.A.split&&!K.splitRun&&K.reelChart)P.push({id:'split:auto',label:K.SPARTS.auto||'Auto mix',set:{focus:'split',inst:'guitar',splitPart:'auto'}});
+  else if(K.A.qsplit&&K.reelChart)P.push({id:'split:auto',label:(K.SPARTS.auto||'Auto mix')+' (quick split)',set:{focus:'split',inst:'guitar',splitPart:'auto'}});
+  /* split parts: Auto mix, then each instrument that has notes */
+  if(K.A.split&&!K.splitRun){for(const k of ['melody','vocals','bass'])if(K.A.split.ev&&K.A.split.ev[k]&&K.A.split.ev[k].length)P.push({id:'split:'+k,label:K.SPARTS[k],set:{focus:'split',inst:'guitar',splitPart:k}});
     P.push({id:'split:drums',label:'Drums',set:{focus:'split',inst:'drums'}})}
   if(K.TAB){for(const o of K.TAB.opts)P.push({id:'tab:'+o.id,label:'Tab: '+o.label,set:{focus:'tab',inst:'guitar',tabPart:o.id}});
     if(K.TAB.T.drums&&K.TAB.T.drums.length)P.push({id:'tab:drums',label:'Tab: Drums',set:{focus:'tab',inst:'drums'}})}

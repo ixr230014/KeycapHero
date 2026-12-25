@@ -1,7 +1,9 @@
 /* ---------- AI stem split: SCNet (MIT weights) in the browser, then one chart per part ---------- */
 let sepP=null,splitRun=null;
 const loadSep=()=>sepP||(sepP=(window.KHSep?Promise.resolve():loadScript('sep.js')).then(()=>window.KHSep).catch(e=>{sepP=null;throw e}));
-const SPARTS={auto:'Harmony + Melody',bass:'Bass',drums:'Drums',vocals:'Harmony + Melody',melody:'Harmony + Melody',mb:'Harmony + Melody'};
+const SPARTS={auto:'Auto mix',melody:'Guitars (harmony + melody)',vocals:'Vocal topline',bass:'Bass',drums:'Drums',mb:'Guitars + bass'};
+// instruments the player can lock: every stem that produced notes
+const splitHas=(sp,k)=>!!(sp&&sp.ev&&sp.ev[k]&&sp.ev[k].length),splitPicks=sp=>['auto',...['melody','vocals','bass','drums'].filter(k=>splitHas(sp,k))];
 const SPLITV=2,splitKey=m=>'kh-split1:'+(m&&m!=='best'?m+':':'')+song.name,stemKey=(m,b)=>({best:'v1:',fast:'f1:',quick:'q1:'}[m])+song.name+':'+Math.round(b.duration*10);
 const splitMs=()=>S.splitM==='auto'||!S.splitM?['best','fast']:[S.splitM];
 function splitRestore(){setTimeout(loadCancel,0);for(const m of splitMs())try{const c=JSON.parse(localStorage.getItem(splitKey(m))||'null');if(c&&c.v===SPLITV){A.split={...c,m};return}}catch(e){}}
@@ -62,7 +64,7 @@ async function loadCancel(){if(!song||song.cs)return;const sNow=song;const d=awa
   for(const k of ['drums','bass','other','vocals']){const L=d[k][0].length,ab=new AudioBuffer({numberOfChannels:2,length:L,sampleRate:d.sr});for(let c=0;c<2;c++){const q=d[k][c],f=new Float32Array(L);for(let i=0;i<L;i++)f[i]=q[i]/32767;ab.copyToChannel(f,c)}cs[k]=ab}
   song.cs=cs}
 function dropStems(){if(!song||!song.cs||!chart||effFocus()!=='split'||!A||!A.split||A.split.m==='quick')return [];
-  if(chart.drums)return ['drums'];if(chart.focus==='split auto')return [];const part=A.split.parts.includes(S.splitPart)?S.splitPart:A.split.parts[0];
+  if(chart.drums)return ['drums'];if(chart.focus==='split auto')return [];const part=S.splitPart;
   return part==='vocals'?['vocals']:part==='bass'?['bass']:part==='mb'?['other','bass']:['other']}
 // split stems kept in the browser (IndexedDB, mono 22.05 kHz, 16-bit) so charts can be rebuilt without splitting again
 const idb=()=>new Promise((res,rej)=>{const q=indexedDB.open('keycap-hero',1);q.onupgradeneeded=()=>q.result.createObjectStore('stems');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});
@@ -141,7 +143,7 @@ function runSplit(){
     let m=S.splitM||'auto';if(m==='auto')m='fast';
     let mono=await stemsGet(stemKey(m,b)),be='stored';if(mono)setStatus('Rebuilding part charts from the saved stems',.85);
     if(!mono&&m==='quick'){be='quick';mono=await quickStems(b,p=>{jobChk(.85*p);setStatus(`Stage 2/3 · Quick split, ${Math.round(p*100)}%`,.85*p)});stemsPut(stemKey(m,b),mono)}
-    else if(!mono){const ch=[b.getChannelData(0),b.numberOfChannels>1?b.getChannelData(1):b.getChannelData(0)],step=window.__STEP??(m==='fast'?.9:undefined);
+    else if(!mono){const ch=[b.getChannelData(0),b.numberOfChannels>1?b.getChannelData(1):b.getChannelData(0)],step=window.__STEP??.9;
     be='';const where=()=>be==='webgpu'?'GPU':'CPU';
     const onStage=s=>{jobChk(0);if(s.startsWith('separate:')){be=s.slice(9);setStatus(`Stage 2/3 · Splitting on the ${where()}, 0%`,0)}else setStatus(s==='model'?'Stage 1/3 · Loading the stem model':'Stage 1/3 · Loading the stem splitter',0)};
     const progress=p=>{if(p&&p.totalChunks){jobChk(.85*(p.chunk-1)/p.totalChunks);setStatus(`Stage 2/3 · Splitting on the ${where()}, ${Math.round(p.chunk/p.totalChunks*100)}%${SPLIT_BG?' · you can play meanwhile':''}`,.85*p.chunk/p.totalChunks)}};
@@ -167,6 +169,6 @@ function runSplit(){
     const sparse=k=>nps(k)<.6||cover(k)<.35,dens={};for(const k of ks)dens[k]={nps:+nps(k).toFixed(2),cover:+cover(k).toFixed(2)};
     const parts=['vocals',...(sparse('melody')||sparse('bass')?['mb']:['melody','bass'])];
     const sp={v:SPLITV,ev,parts,dens,be,m};A.split=sp;try{localStorage.setItem(splitKey(m),JSON.stringify(sp))}catch(e){}
-    return sp})().then(sp=>{splitRun=null;SPLIT_BG=false;document.body.classList.remove('splitting');jobEnd();if(song!==sNow){if(A&&state==='ready')rechart();return}if(!sp)return;const inGame=state==='play'||state==='pause'||state==='done';setStatus(`Split into ${sp.parts.length+1} parts (${{quick:'quick',fast:'AI fast',best:'AI best'}[sp.m]}).${inGame?' The split chart is ready from the menu.':' Press Start or Space.'}`,1);if(!inGame)rechart()})
+    return sp})().then(sp=>{splitRun=null;SPLIT_BG=false;document.body.classList.remove('splitting');jobEnd();if(song!==sNow){if(A&&state==='ready')rechart();return}if(!sp)return;const inGame=state==='play'||state==='pause'||state==='done';setStatus(`Split into ${sp.parts.length+1} parts (${{quick:'quick',fast:'AI',best:'AI'}[sp.m]}).${inGame?' The split chart is ready from the menu.':' Press Start or Space.'}`,1);if(!inGame)rechart()})
     .catch(e=>{splitRun=null;SPLIT_BG=false;document.body.classList.remove('splitting');jobEnd();if(song!==sNow){if(A&&state==='ready')rechart();return}const c=/cancelled/.test(e.message);if(!c)console.error(e);setStatus(c?(S.focus==='tab'?'Using the tab, AI split stopped.':'Stem split cancelled.'):'Stem split failed: '+(e.message||e),0);if(S.focus!=='tab')S.focus='guitar';rechart()});
 }

@@ -105,10 +105,9 @@ function tabOk(){return !!TAB&&(S.inst!=='drums'||!!(TAB.T.drums&&TAB.T.drums.le
 function effFocus(){if(S.focus==='tab')return tabOk()?'tab':'guitar';if(S.inst==='drums'&&(S.focus==='mix'||S.focus==='ai'))return 'guitar';return S.focus}
 function srcLabel(fo){const dr=S.inst==='drums';
   if(fo==='tab'){if(dr){const t=TAB.T.tracks.find(x=>x.kind==='drums');return 'Drums from tab'+(t?': '+t.name:'')}const o=TAB.opts.find(o=>o.id===S.tabPart)||TAB.opts[0];if(o.best&&TAB.reelUse){const u=Object.entries(TAB.reelUse),s=u.reduce((a,[,v])=>a+v,0)||1;return 'Tab highlight reel: '+u.sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${k} ${Math.round(v/s*100)}%`).join(', ')}return 'Guitar from tab: '+o.label}
-  if(fo==='split'){if(splitRun||!A.split)return A.qsplit?'Quick Harmony + Melody chart while the AI split runs':'Guitar chart from the full mix while the AI split runs';const sp=A.split;
-    if(dr)return 'Drums from the AI-split drum stem';const pt=S.splitPart==='bass'&&sp.ev&&sp.ev.bass&&sp.ev.bass.length?'bass':'auto';
-    if(pt==='auto')return 'Harmony + Melody from the AI split: follows the lead line section by section';
-    return SPARTS[pt]+' from the AI-split '+(pt==='bass'?'bass stem':'melodic stems')}
+  if(fo==='split'){const sp=A.split||A.qsplit,pt=dr?'drums':splitHas(sp,S.splitPart)?S.splitPart:'auto';
+    if(splitRun||!A.split)return dr?'Drums from the full mix while the AI split runs':A.qsplit?`Quick ${SPARTS[pt]} chart while the AI split runs`:'Guitar chart from the full mix while the AI split runs';
+    return pt==='auto'?'Auto mix from the AI split: follows the lead line section by section':SPARTS[pt]+' from the AI split, one instrument all song'}
   if(fo==='ai'){const pl=(AIPARTS.find(p=>p.id===S.aiPart)||AIPARTS[0]).label;return aiRun||!A.ai?'Transcribing notes with the AI model…':`${pl} from AI note transcription${song.stemName?' of stem '+song.stemName:''}`}
   return dr?'Drums from audio analysis, approximate. Load a tab for the real drum part.':fo==='mix'?'Full mix from audio analysis':'Guitar from audio analysis'}
 function updateControls(){
@@ -117,9 +116,9 @@ function updateControls(){
   $('#focus [data-f=mix]').disabled=dr;$('#focus [data-f=ai]').disabled=dr;$('#focus [data-f=ai]').title=dr?'AI transcription charts pitched parts, not drums':'';$('#aiOpts').hidden=ef!=='ai'||!A;
   document.querySelectorAll('#focus button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===ef));
   $('#pathTab').setAttribute('aria-pressed',S.focus==='tab');$('#pathAI').setAttribute('aria-pressed',S.focus==='split');$('#paths').hidden=!A;$('#play').hidden=!A;
-  {const so=$('#splitOpts'),sel=$('#splitPart');so.hidden=!A;$('#splitPartL').hidden=!A||!A.split;$('#splitM').value=S.splitM||'auto';$('#splitM').disabled=!!splitRun;
-    if(!so.hidden&&A.split){const ps=['auto',...(A.split.ev&&A.split.ev.bass&&A.split.ev.bass.length?['bass']:[]),...(A.split.ev&&A.split.ev.drums&&A.split.ev.drums.length?['drums']:[])];if(sel.dataset.k!==ps.join()){sel.innerHTML='';for(const k of ps){const e=document.createElement('option');e.value=k;e.textContent=SPARTS[k];sel.append(e)}sel.dataset.k=ps.join()}
-      sel.value=dr?'drums':ps.includes(S.splitPart)?S.splitPart:ps[0]}}
+  {const so=$('#splitOpts'),sel=$('#splitPart'),sp=A&&(A.split||A.qsplit);so.hidden=!A;$('#splitPartL').hidden=!sp;$('#splitM').value=S.splitM||'auto';$('#splitM').disabled=!!splitRun;
+    if(sp){const ps=splitPicks(sp);if(!ps.includes('drums'))ps.push('drums');if(sel.dataset.k!==ps.join()){sel.innerHTML='';for(const k of ps){const e=document.createElement('option');e.value=k;e.textContent=k==='auto'?'Auto mix (switches instruments)':SPARTS[k];sel.append(e)}sel.dataset.k=ps.join()}
+      sel.value=dr?'drums':ps.includes(S.splitPart)?S.splitPart:'auto'}}
   $('#tabPart').disabled=dr||ef!=='tab';$('#nudge').disabled=ef!=='tab';
 }
 function clearTab(){TAB=null;tabHeld=null;$('#tabForce').hidden=true;$('#tabOpts').hidden=true;$('#tabName').textContent='Load a Guitar Pro file';$('#tabMeta').textContent='Guitar Pro file'}
@@ -161,12 +160,12 @@ $('#stemFile').addEventListener('change',async()=>{const f=$('#stemFile').files[
   try{setStatus('Decoding stem',0);const b=await getCtx().decodeAudioData(await f.arrayBuffer());if(Math.abs(b.duration-song.buffer.duration)>2)setStatus('Stem length differs from the song by more than 2 s; charting anyway.',0);
     song.stem=b;song.stemName=f.name.replace(/\.[^.]+$/,'');$('#stemName').textContent=f.name;A.ai=null;aiRestore();S.focus='ai';save();rechart()}catch(e){setStatus('This stem could not be decoded.',0)}});
 $('#splitM').addEventListener('change',()=>{S.splitM=$('#splitM').value;save();if(A&&!splitRun){A.split=null;splitRestore();rechart()}});
-$('#splitPart').addEventListener('change',()=>{const v=$('#splitPart').value;if(v==='drums'){if(S.inst!=='drums'){setInst('drums');return}}else{S.splitPart=v;save();if(S.inst==='drums'){setInst('guitar');return}}rechart()});
+$('#splitPart').addEventListener('change',()=>{const v=$('#splitPart').value;if(v==='drums'){if(S.inst!=='drums'){setInst('drums',true);return}}else{S.splitPart=v;save();if(S.inst==='drums'){setInst('guitar',true);return}}rechart()});
 $('#splitGo').addEventListener('click',()=>setFocus('split'));
 $('#tabPart').addEventListener('change',()=>{S.tabPart=$('#tabPart').value;save();rechart()});
 const ndg=$('#nudge');ndg.addEventListener('input',()=>{S.nudge=+ndg.value;save();syncOpts();rechart()});
 const instBtns=[...document.querySelectorAll('#inst button')];
-const setInst=v=>{S.inst=v;save();instBtns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.i===v));$('#focus [data-f=guitar]').textContent=v==='drums'?'Drums (audio)':'Guitar (audio)';if(TAB&&(v!=='drums'||(TAB.T.drums&&TAB.T.drums.length)))S.focus='tab';setMode(S.mode);rechart()};
+const setInst=(v,keep)=>{S.inst=v;save();instBtns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.i===v));$('#focus [data-f=guitar]').textContent=v==='drums'?'Drums (audio)':'Guitar (audio)';if(!keep&&TAB&&(v!=='drums'||(TAB.T.drums&&TAB.T.drums.length)))S.focus='tab';setMode(S.mode);rechart()};
 instBtns.forEach(b=>b.addEventListener('click',()=>setInst(b.dataset.i)));
 const focBtns=[...document.querySelectorAll('#focus button')];
 const setFocus=f=>{S.focus=f;if(song&&(f!=='tab'||TAB))song.src=f;save();if(f==='tab'&&splitRun&&JOB)JOB.cancel=true;rechart()};

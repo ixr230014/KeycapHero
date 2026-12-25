@@ -42,7 +42,7 @@ function srcAsk(on){$('#srcAsk').hidden=!on;$('#paths').classList.toggle('ask',o
 function rechart(){
   updateControls();if(!A)return;srcAsk(srcOpen());if(srcOpen()){chart=null;$('#sum').hidden=true;$('#play').hidden=true;$('#go').disabled=true;if(!song.tabBusy)setStatus('Pick how to chart this song: load a tab, or use the AI split.',1);return}
   const fo=effFocus();
-  if(fo==='split'&&!A.split){chart=S.inst==='drums'?audioDrumChart(A,S.diff):A.qsplit?reelChart(A.qsplit,S.diff):buildChart(A,S.diff,'guitar');runSplit();if(S.inst!=='drums')quickAuto()}
+  if(fo==='split'&&!A.split){chart=S.inst==='drums'?audioDrumChart(A,S.diff):A.qsplit?splitChart(S.diff,A.qsplit):buildChart(A,S.diff,'guitar');runSplit();if(S.inst!=='drums')quickAuto()}
   else if(fo==='split')chart=splitChart(S.diff);
   else if(S.inst==='drums')chart=fo==='tab'?tabDrumChart(S.diff):audioDrumChart(A,S.diff);
   else if(fo==='ai'&&!A.ai){chart=buildChart(A,S.diff,'guitar');runAI()}

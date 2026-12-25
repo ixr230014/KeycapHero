@@ -2,7 +2,7 @@
 // bandmates (online play): their charts and judgements arrive through window.__kh.band, drawn as small highways right of ours
 const BAND={p:[],onJudge:null};
 // VS CPU: offline opponents on the band highways. Each CPU plays another part when the AI split has one, else the same chart.
-const CPUSK={rookie:{p:.83,sd:.042,nm:'Rookie'},pro:{p:.93,sd:.027,nm:'Pro'},ace:{p:.985,sd:.013,nm:'Ace'}},PARTNM={vocals:'Lead line',melody:'Harmony',bass:'Bass',mix:'Harmony',mh:'Harmony + Melody',drums:'Drums'};
+const CPUSK={rookie:{p:.83,sd:.042,nm:'Rookie'},pro:{p:.93,sd:.027,nm:'Pro'},ace:{p:.985,sd:.013,nm:'Ace'}},PARTNM={vocals:'Vocals',melody:'Guitars',bass:'Bass',mix:'Full mix',mh:'Harmony + Melody',drums:'Drums'};
 function cpuCharts(n){const out=[],dk=chart.diff,sp=chart.focus&&String(chart.focus).startsWith('split')?(A.split||A.qsplit):null,mine=chart.drums?'drums':S.splitPart;
   if(sp&&sp.parts){const cand=[...sp.parts,...(sp.ev&&sp.ev.bass&&sp.ev.bass.length?['bass']:[])].filter((q,i,a)=>q!==mine&&q!=='mh'&&q!=='mb'&&a.indexOf(q)===i);if(!chart.drums&&sp.ev&&sp.ev.drums&&sp.ev.drums.length)cand.splice(1,0,'drums');
     for(const q of cand){if(out.length>=n)break;try{let c;if(q==='drums'){const si=S.inst;S.inst='drums';try{c=splitChart(dk,sp)}finally{S.inst=si}}else{const si=S.inst;S.inst='guitar';try{c=splitChart(dk,sp,q)}finally{S.inst=si}}
