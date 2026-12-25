@@ -30,10 +30,12 @@ function audioDrumChart(A,dk){
   return drumReduce([...slot.values()].filter(e=>e.t>.3&&e.t<A.dur-.1),dk,beat);
 }
 function tabDrumChart(dk){
+  if(TAB.T.fr)return fretDrums(dk);
   const W=TAB.align.warp,nd=(S.nudge||0)/1000,bt=TAB.T.beats.map(t=>W(t)+nd),dif=[];for(let i=1;i<bt.length;i++)dif.push(bt[i]-bt[i-1]);dif.sort((a,b)=>a-b);
   const ch=drumReduce(TAB.T.drums.map(e=>{const g=GMK[e.key??OLDK[e.lane]]||['crash',4];return {...e,kind:g[0],lane:g[1],t:W(e.t)+nd}}).filter(e=>e.t>.2&&e.t<A.dur),dk,dif[dif.length>>1]||.5);ch.beats=bt;ch.focus='tab drums';return ch;
 }
 function tabChart(dk){
+  if(TAB.T.fr)return fretChart(dk);
   const opt=TAB.opts.find(o=>o.id===S.tabPart)||TAB.opts[0],W=TAB.align.warp,nd=(S.nudge||0)/1000;
   const raw=tabSource(TAB.T,opt,dk);let prev=60;
   const bt=TAB.T.beats.map(t=>W(t)+nd),dif=[];for(let i=1;i<bt.length;i++)dif.push(bt[i]-bt[i-1]);dif.sort((a,b)=>a-b);const beat=dif[dif.length>>1]||.5;

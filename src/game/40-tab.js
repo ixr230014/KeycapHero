@@ -201,6 +201,7 @@ function chromaDTW(T,A){
   return {g,off,cs};
 }
 function mkWarp(al){const {a,s,sm,seg}=al;
+  if(al.pw)return t=>{let o=0;for(const q of al.pw)if(t>=q[0])o=q[1];return a+s*t+o};
   const dAt=t=>{const x=t/seg-(al.path?0:.5),i=Math.floor(x);if(i<0)return sm[0]||0;if(i>=sm.length-1)return sm[sm.length-1]||0;const r=x-i;return sm[i]*(1-r)+sm[i+1]*r};
   return t=>a+s*t+dAt(t)}
 // guitar tracks for the reel: tabs often file synths, keys and FX under a guitar-ish program. Fall back to them only if no real guitar exists
