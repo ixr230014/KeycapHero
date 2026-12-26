@@ -5,7 +5,7 @@
    only the start time and scores cross the network. */
 window.__khMP=K=>{
 'use strict';
-const APP='keycap-hero/band-v1',MAXP=4,LIVE_HZ=5;
+const APP='keycap-hero/band-v1',MAXP=4,LIVE_HZ=5,MAXB=256*1024*1024;
 const q=new URLSearchParams(location.search);
 const BOT=q.get('bot')?{i:+(q.get('bi')||0),code:q.get('bot'),name:q.get('bn')||'Bot',diff:q.get('bd')||'medium',skill:Math.max(.3,Math.min(1,+(q.get('bs')||.85)))}:null;
 if(BOT)try{localStorage.setItem('kh-settings',JSON.stringify({gfx:'low',focus:'guitar',sv:4,mode:'tap',diff:BOT.diff,vm:0,vs:0,keysAsked:true,calSeen:true,calDone:true}))}catch(e){}
@@ -32,7 +32,7 @@ let room=null,me=null,lobby=null,acts={},liveT=0,escT=0,songRound=-1,reqSeq=0,le
 
 /* ---------- UI ---------- */
 const css=`
-#mpP h2{margin:0 0 4px}#mpP .code{font:800 44px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;color:var(--d)}
+#mpP h2{margin:0 0 4px}#mpP .code{user-select:all;-webkit-user-select:all;cursor:text;font:800 44px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;color:var(--d)}
 #mpP input[type=text]{font:inherit;font-size:16px;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);width:100%}
 #mpP .pl{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.4fr) minmax(0,.9fr) minmax(0,.9fr);gap:6px 10px;align-items:center;margin:10px 0;font-size:14px}
 #mpP .pl .h{color:var(--mute);font-size:12px}#mpP .st{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--panel2);justify-self:start}
@@ -107,7 +107,11 @@ const msg=t=>{$('#mpMsg').textContent=t;$('#mpMsg2').textContent=t};
 $('#mpOpen').onclick=()=>{K.getCtx();openLobby()};
 $('#mpBack').onclick=openLobby;$('#mpClose').onclick=closeLobby;
 $('#mpPick').onclick=()=>{closeLobby()};
-$('#mpCopy').onclick=()=>{navigator.clipboard?.writeText(MP.code).then(()=>toast('Code copied'),()=>toast('Code: '+MP.code))};
+function copyCode(){const old=()=>{const r=document.createRange(),s=getSelection();r.selectNodeContents($('#mpCode'));s.removeAllRanges();s.addRange(r);
+    let ok=false;try{ok=document.execCommand('copy')}catch(e){}toast(ok?'Code copied':'Press Ctrl+C to copy the code')};
+  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(MP.code).then(()=>toast('Code copied'),old);else old()}
+$('#mpCopy').onclick=copyCode;
+$('#mpCodeIn').addEventListener('paste',e=>{const t=e.clipboardData?.getData('text')||'',c=(t.match(/\b[A-Za-z]{4}\b(?!.*\b[A-Za-z]{4}\b)/s)||[])[0];if(c){e.preventDefault();$('#mpCodeIn').value=c.toUpperCase()}});
 $('#mpHost').onclick=()=>connect(genCode(),true);
 $('#mpJoin').onclick=()=>{const c=$('#mpCodeIn').value.trim().toUpperCase();if(!/^[A-Z]{4}$/.test(c)){msg('Type the 4-letter room code.');return}connect(c,false)};
 $('#mpCodeIn').addEventListener('keydown',e=>{if(e.key==='Enter')$('#mpJoin').click()});
@@ -125,10 +129,10 @@ async function connect(code,asHost,relays){
   if(room)return;K.getCtx()?.resume?.();
   if(!window.Trystero){msg('Networking library failed to load.');return}
   msg(asHost?'Opening a room…':'Looking for room '+code+'…');
-  const cfg={appId:APP,identity:'none',maxUsers:MAXP,maxReceiveBytes:64*1024*1024,password:'kh-'+code};
+  const cfg={appId:APP,identity:'none',maxUsers:MAXP,maxReceiveBytes:MAXB,password:'kh-'+code};
   if(relays||RELAYS)cfg.relayConfig={urls:relays||RELAYS};MP.offline=!!relays;
   try{room=Trystero.joinRoom(cfg,'band-'+code)}catch(e){console.error(e);msg('Could not open the network: '+e.message);return}
-  MP.room=room;MP.code=code;MP.active=true;MP.host=asHost;MP.guest=!asHost;leaving=false;
+  MP.room=room;MP.code=code;MP.active=true;MP.host=asHost;MP.guest=!asHost;leaving=false;songRound=-1;reqSeq++;
   room.onError(e=>{console.warn('[mp]',e.code,e.message);if(e.code==='room-full')msg('That room is full.');else if(e.code==='peer-connect-failed')msg('Could not connect directly to a player. Their network may block peer to peer links.')});
   const self=await room.getSelf();MP.selfUser=self.userId;MP.selfPeer=self.peerId;
   const init={name:myName(),part:'',diff:K.S.diff||'medium',status:asHost?'host':'joined',host:asHost};
@@ -151,8 +155,8 @@ async function connect(code,asHost,relays){
   acts.res.onMessage((d,{userId})=>{MP.res[userId]=d;drawRes()});
   acts.vote.onMessage((d,{userId})=>voteIn(d,userId));
   acts.atk.onMessage((d,{userId})=>{if(MP.inSong&&d&&d.to===MP.selfUser&&d.r===songRound)atkApply(d.kind,userId)});
-  acts.song.onReceive(({byteLength})=>byteLength<=64*1024*1024);
-  acts.song.onReceiveProgress((p,{metadata})=>{if(!MP.host){setMe({status:'loading'});msg(`Receiving ${metadata?.name||'song'} ${Math.round(p*100)}%`)}});
+  acts.song.onReceive(({byteLength})=>byteLength<=MAXB);
+  acts.song.onReceiveProgress((p,{metadata})=>{if(!MP.host){if(me?.get()?.status!=='loading')setMe({status:'loading'});msg(`Receiving ${metadata?.name||'song'} ${Math.round(p*100)}%`)}});
   acts.song.onMessage((bytes,{metadata})=>{if(!MP.host)guestSong(bytes,metadata||{})});
   room.onUserJoin(({userId})=>{render();if(MP.host&&lobby.get()?.song){setTimeout(()=>sendSongTo(userId),300)}});
   room.onUserLeave(({userId})=>{delete MP.live[userId];render();drawLive();BAND()&&MP.hw[userId]&&BAND().stat(userId,{gone:true});
@@ -163,7 +167,8 @@ async function connect(code,asHost,relays){
 }
 async function leave(silent){
   if(leaving)return;leaving=true;
-  if(MP.inSong){K.stopSong();MP.inSong=false}
+  if(MP.inSong){K.stopSong();MP.inSong=false;$('#pause').hidden=true}
+  if(K.G){K.G=null;K.state='ready'} // the frame loop must not draw a song whose chart is gone
   bandClear();modeStop();MP.votes={};$('#mpVote').hidden=true;$('#mpEsc').hidden=true;
   try{await room?.leave()}catch(e){}
   if(MP.offline&&APPB)APPB.stopBots().catch(()=>{});MP.offline=false;
@@ -219,26 +224,67 @@ function autoAssign(){
 }
 
 /* ---------- song sharing ---------- */
+/* Clone Hero folders with one file per instrument are mixed to a WAV (40 MB and up), and FLAC is not much smaller:
+   those travel as Opus in an Ogg file. Mp3, Ogg and Opus songs are sent untouched. */
+const oggCrc=(()=>{const T=new Uint32Array(256);for(let i=0;i<256;i++){let r=i<<24;for(let k=0;k<8;k++)r=r&0x80000000?(r<<1)^0x04c11db7:r<<1;T[i]=r>>>0}
+  return u=>{let c=0;for(let i=0;i<u.length;i++)c=((c<<8)^T[(c>>>24)^u[i]])>>>0;return c}})();
+function oggOpus(pk,head,total){ // pk: 20 ms packets
+  const te=new TextEncoder(),skip=head[10]|head[11]<<8,out=[];let seq=0;
+  const page=(ps,gran,flag)=>{const lace=[];for(const p of ps){let n=p.length;while(n>=255){lace.push(255);n-=255}lace.push(n)}
+    const len=ps.reduce((a,p)=>a+p.length,0),u=new Uint8Array(27+lace.length+len),v=new DataView(u.buffer);
+    u.set(te.encode('OggS'));u[5]=flag;v.setBigUint64(6,BigInt(gran),true);v.setUint32(14,0x4b48,true);v.setUint32(18,seq++,true);u[26]=lace.length;u.set(lace,27);
+    let o=27+lace.length;for(const p of ps){u.set(p,o);o+=p.length}v.setUint32(22,oggCrc(u),true);out.push(u)};
+  const tags=new Uint8Array(20);tags.set(te.encode('OpusTags'));tags[8]=4;tags.set(te.encode('khmp'),12);
+  page([head],0,2);page([tags],0,0);
+  let cur=[],seg=0;
+  for(let i=0;i<pk.length;i++){cur.push(pk[i]);seg+=(pk[i].length/255|0)+1;const last=i===pk.length-1;
+    if(last||cur.length===50||seg+(pk[i+1].length/255|0)+1>255){page(cur,last?Math.min((i+1)*960,total+skip):(i+1)*960,last?4:0);cur=[];seg=0}}
+  return new Blob(out).arrayBuffer()}
+async function opusOf(b){
+  const cfg={codec:'opus',sampleRate:48000,numberOfChannels:2,bitrate:160000};
+  if(!window.AudioEncoder||!(await AudioEncoder.isConfigSupported(cfg)).supported)return null;
+  const n=Math.round(b.duration*48000),oc=new OfflineAudioContext(2,n,48000),src=oc.createBufferSource();src.buffer=b;src.connect(oc.destination);src.start();
+  const r=await oc.startRendering(),L=r.getChannelData(0),R=r.getChannelData(1),pk=[];let head=null,err=null;
+  const enc=new AudioEncoder({error:e=>{err=e},output:(c,m)=>{const d=m?.decoderConfig?.description;if(d&&!head)head=new Uint8Array(ArrayBuffer.isView(d)?d.buffer.slice(d.byteOffset,d.byteOffset+d.byteLength):d.slice(0));const u=new Uint8Array(c.byteLength);c.copyTo(u);pk.push(u)}});
+  enc.configure(cfg);
+  const F=48000,end=n+960; // silence at the end flushes the encoder delay
+  for(let p=0;p<end&&!err;p+=F){const m=Math.min(F,end-p),d=new Float32Array(m*2);d.set(L.subarray(p,p+m),0);d.set(R.subarray(p,p+m),m);
+    const a=new AudioData({format:'f32-planar',sampleRate:48000,numberOfFrames:m,numberOfChannels:2,timestamp:Math.round(p/.048),data:d});enc.encode(a);a.close();
+    while(enc.encodeQueueSize>4&&!err)await new Promise(r=>setTimeout(r,2))}
+  if(!err)await enc.flush();if(enc.state!=='closed')enc.close();if(err)throw err;
+  if(!head||String.fromCharCode(...head.subarray(0,8))!=='OpusHead')return null;
+  return oggOpus(pk,head,n)}
+let packed={raw:null,p:null};
+function songPack(){ // the bytes that go to friends; made once per song
+  const raw=MP.songRaw;if(!raw)return Promise.resolve(null);if(packed.raw===raw)return packed.p;
+  const id=String.fromCharCode(...new Uint8Array(raw,0,Math.min(4,raw.byteLength))),big=raw.byteLength>8e6&&(id==='RIFF'||id==='fLaC'),b=K.song.buffer;
+  packed={raw,p:big?opusOf(b).catch(e=>{console.warn('[mp] song not compressed',e);return null}).then(o=>o||raw):Promise.resolve(raw)};return packed.p}
 async function shareSong(){
   if(!MP.host)return;if(!K.song||!K.A){msg('Load a song on the main menu first.');return}
   if((K.splitRun&&!K.A.qsplit)||K.aiRun){msg('Wait for the split to finish, then share.');return}
   const raw=MP.songRaw;if(!raw){msg('This song can\'t be shared. Load it from an mp3 file.');return}
+  if(packed.raw!==raw)msg('Preparing the song to send…');
+  const bytes=await songPack();if(!MP.active||MP.songRaw!==raw)return;
+  if(bytes.byteLength>MAXB){msg('This song is too large to send.');return}
   MP.parts=hostParts().map(p=>({id:p.id,label:p.label,set:p.set}));
   const L=lobby.get();const round=(L.round||0)+1;MP.round=round;MP.res={};
-  await lobby.set({...L,phase:'lobby',round,song:{name:K.song.name,size:raw.byteLength,dur:K.A.dur},parts:MP.parts.map(({id,label})=>({id,label})),startAt:0});
+  await lobby.set({...L,phase:'lobby',round,song:{name:K.song.name,size:bytes.byteLength,dur:K.A.dur},parts:MP.parts.map(({id,label})=>({id,label})),startAt:0});
   setMe({status:'ready'});autoAssign();
   msg('Sending the song to the band…');
-  for(const uid of Object.keys(players()))if(uid!==MP.selfUser)sendSongTo(uid);
+  const to=Object.keys(players()).filter(u=>u!==MP.selfUser),ok=await Promise.all(to.map(sendSongTo));
+  if(MP.active&&MP.round===round&&ok.every(Boolean))msg(to.length?'Song sent. Start when everyone is ready.':'Song shared. Friends get it when they join.');
 }
 async function sendSongTo(uid){
-  const L=lobby.get();const raw=MP.songRaw;if(!L?.song||!raw)return;
-  try{await acts.song.send(raw.slice(0),{target:uid,metadata:{name:K.song.name,round:L.round}})}catch(e){console.warn('[mp] send failed',e);msg('Sending the song to a player failed: '+e.message)}
+  const L=lobby.get(),name=K.song?.name;if(!L?.song||name!==L.song.name)return false;const raw=await songPack();if(!raw||!MP.active)return false;
+  try{await acts.song.send(raw.slice(0),{target:uid,metadata:{name,round:L.round}});return true}catch(e){console.warn('[mp] send failed',e);msg('Sending the song to a player failed: '+e.message);return false}
 }
 async function guestSong(bytes,meta){
   if(meta.round===songRound)return;songRound=meta.round;MP.myChart=null;
   setMe({status:'loading'});msg('Got the song. Getting it ready…');
+  if(K.G&&!MP.inSong){K.G=null;K.state='ready'}
   const buf=bytes instanceof ArrayBuffer?bytes:bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
   await K.loadBuffer(buf,String(meta.name||'Band song').slice(0,80));
+  if(songRound!==meta.round||!MP.active)return; // a newer song arrived meanwhile
   if(!K.A){setMe({status:'error'});msg('This song could not be decoded here.');return}
   autoAssign();await syncClock();await requestChart();
 }
@@ -459,7 +505,7 @@ function render(){
   $('#mpBar').hidden=!on;$('#mpEntry').hidden=on;
   if(on)$('#mpBarT').textContent=`In band room ${MP.code}`+(MP.host?' (host)':'');
   if(!on||!me)return;
-  $('#mpCode').textContent=MP.code;
+  if($('#mpCode').textContent!==MP.code)$('#mpCode').textContent=MP.code; // rewriting it would drop the selection
   const L=lobby.get()||{},ps=players(),mine=me.get();
   $('#mpHostRow').hidden=!MP.host;$('#mpMode').value=L.mode||'band';$('#mpMode').disabled=!MP.host;$('#mpModeN').textContent=MODEN[L.mode||'band'];
   $('#mpSong').innerHTML=L.song?`Song: <b>${esc(L.song.name)}</b>`+(MP.host?'':' · sent by the host'):MP.host?'Pick a song on the main menu (tab or AI split), then share it here.':'Waiting for the host to pick a song.';
