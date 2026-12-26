@@ -276,7 +276,13 @@ async function shareSong(){
 }
 async function sendSongTo(uid){
   const L=lobby.get(),name=K.song?.name;if(!L?.song||name!==L.song.name)return false;const raw=await songPack();if(!raw||!MP.active)return false;
-  try{await acts.song.send(raw.slice(0),{target:uid,metadata:{name,round:L.round}});return true}catch(e){console.warn('[mp] send failed',e);msg('Sending the song to a player failed: '+e.message);return false}
+  /* a busy or briefly stalled receiver makes the data channel stop draining (Trystero gives up after 10 s): retry a few times before giving up */
+  const who=()=>players()[uid]?.name||'a player';
+  for(let k=1;k<=4;k++){if(!MP.active||!players()[uid]||lobby.get()?.round!==L.round)return false;
+    try{await acts.song.send(raw.slice(0),{target:uid,metadata:{name,round:L.round}});if(k>1)msg('Song sent to '+who()+'.');return true}
+    catch(e){console.warn('[mp] send failed',k,e);if(k===4){msg(`Sending the song to ${who()} failed 4 times (${e.message}). Their connection or computer may be too busy: ask them to keep the game tab in front, then press Re-share.`);return false}
+      msg(`Sending the song to ${who()} stalled (try ${k} of 4). Retrying…`);await new Promise(r=>setTimeout(r,1500*k))}}
+  return false
 }
 async function guestSong(bytes,meta){
   if(meta.round===songRound)return;songRound=meta.round;MP.myChart=null;
