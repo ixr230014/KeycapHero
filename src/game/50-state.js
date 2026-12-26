@@ -42,7 +42,7 @@ function trillify(ch){if(ch.trilled)return;ch.trilled=true;const ns=ch.notes,L=c
 const srcOpen=()=>!!A&&!!song&&!song.src&&!TAB&&!A.split&&!PL;
 function srcAsk(on){$('#srcAsk').hidden=!on;$('#paths').classList.toggle('ask',on)}
 function rechart(){
-  updateControls();if(!A)return;srcAsk(srcOpen());if(srcOpen()){chart=null;$('#sum').hidden=true;$('#play').hidden=true;$('#go').disabled=true;if(!song.tabBusy)setStatus('Pick how to chart this song: load a tab, or use the AI split.',1);return}
+  updateControls();if(!A)return;srcAsk(srcOpen());if(srcOpen()){chart=null;$('#sum').hidden=true;$('#play').hidden=true;$('#go').disabled=true;if(!song.tabBusy)setStatus('Pick how to chart this song: load a tab or chart file, or use the AI split.',1);return}
   const fo=effFocus();
   if(fo==='split'&&!A.split){chart=S.inst==='drums'?audioDrumChart(A,S.diff):A.qsplit?splitChart(S.diff,A.qsplit):buildChart(A,S.diff,'guitar');runSplit();if(S.inst!=='drums')quickAuto()}
   else if(fo==='split')chart=splitChart(S.diff);
