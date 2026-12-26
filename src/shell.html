@@ -60,10 +60,11 @@
       <div class="stats" id="sRec"></div>
       <canvas id="ov"></canvas>
     </div>
+    <div id="srcAsk" role="status" hidden>How should this song be charted? Pick one to continue.</div>
     <div id="paths" hidden>
       <div class="path" id="pathTab" data-f="tab" role="button" tabindex="0" aria-pressed="false">
         <div class="pk">PATH A</div><div class="pt">TAB</div><div class="pd">Have a Guitar Pro file? Exact notes, synced to your mp3.</div>
-    <div class="feat" id="tabBox"><div><b id="tabName">Load a Guitar Pro file</b><span id="tabMeta">Guitar Pro file</span></div><label class="btn" for="tabFile">Load tab<input type="file" id="tabFile" accept=".gp,.gpx,.gp3,.gp4,.gp5,.gp7"></label></div>
+    <div class="feat" id="tabBox"><div><b id="tabName">Load a Guitar Pro file</b><span id="tabMeta">Guitar Pro file</span></div><label class="btn" for="tabFile">Load tab<input type="file" id="tabFile" accept=".gp,.gpx,.gp3,.gp4,.gp5,.gp7"></label><button id="tabForce" hidden>Use it anyway</button></div>
     <div class="opts one" id="tabOpts" hidden>
       <label for="tabPart">Tab part<select id="tabPart"></select></label>
       <label for="nudge">Tab sync <output id="nudgeO"></output><input type="range" id="nudge" min="-150" max="150" step="5"></label>
@@ -72,9 +73,10 @@
       <div class="pdiv" aria-hidden="true"></div>
       <div class="path" id="pathAI" data-f="split" role="button" tabindex="0" aria-pressed="false">
         <div class="pk">PATH B</div><div class="pt">AI SPLIT</div><div class="pd">No tab. The song is split into parts and each part is charted.</div>
+    <button id="splitGo" class="primary">Use AI split</button>
     <div class="opts one" id="splitOpts">
-      <label for="splitM">Splitter<select id="splitM"><option value="auto">Auto: AI fast, play while it works</option><option value="quick">Quick: no AI, seconds</option><option value="fast">AI fast</option><option value="best">AI best: slowest</option></select></label>
-      <label for="splitPart" id="splitPartL">Part<select id="splitPart"></select></label>
+      <label for="splitM">Splitter<select id="splitM"><option value="auto">AI: play while it works</option><option value="quick">Quick: no AI, seconds</option></select></label>
+      <label for="splitPart" id="splitPartL">Instrument<select id="splitPart"></select></label>
     </div>
       </div>
     </div>

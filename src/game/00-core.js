@@ -21,7 +21,8 @@ let S={splitPart:'auto',aiPart:'mh',diff:'medium',speed:1.1,lat:0,layout:'sdfjkl
 try{Object.assign(S,JSON.parse(localStorage.getItem('kh-settings')||'{}'))}catch(e){}
 S.mode='tap';if(!(S.sv>=4)){if(S.focus!=='tab')S.focus='split';S.sv=4}
 if(!(S.sv>=5)){S.splitPart='auto';S.sv=5}
-if(!['auto','bass'].includes(S.splitPart))S.splitPart='auto';
+if(S.splitM!=='quick')S.splitM='auto'; // the slow "best" splitter is gone; its saved splits still load
+if(!['auto','melody','vocals','bass'].includes(S.splitPart))S.splitPart='auto';
 if(!S.vis)S.vis=Math.max(500,Math.min(3000,Math.round(1900/(S.speed||1.1)/50)*50)); // tap frets is the default from v11 on; switch once for older saved settings
 /* loudness normalisation: measure the loud parts of the track (95th percentile of 400 ms RMS) and bring them to about -18 dBFS RMS,
    so a brickwalled master doesn't blast and a quiet one isn't lost. Never boosts more than 2x. */

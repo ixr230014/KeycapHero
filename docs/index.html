@@ -118,6 +118,9 @@ select{font:inherit;font-size:16px;min-height:44px;margin-top:4px;border-radius:
 .opts[hidden]{display:none}
 #paths{display:grid;grid-template-columns:1fr 2px 1fr;gap:0 14px;margin:14px 0 6px}
 #paths[hidden],#play[hidden]{display:none}
+#srcAsk{font:italic 800 24px 'Barlow Condensed',sans-serif;letter-spacing:.03em;color:#7ff6ff;margin:14px 0 0}
+#splitGo{display:none;width:100%;margin:0 0 10px}#paths.ask #splitGo{display:block}#paths.ask #splitOpts{display:none}
+#paths.ask .path{border-color:rgba(127,246,255,.55);background:none;box-shadow:none}#paths.ask .path .pt{color:inherit}
 .path{border:1px solid rgba(232,237,242,.14);border-radius:10px;padding:12px;cursor:pointer;position:relative;min-width:0;transition:border-color .15s,background .15s}
 .path:hover{border-color:rgba(232,237,242,.35)}
 .path[aria-pressed=true]{border-color:#7ff6ff;background:rgba(127,246,255,.06);box-shadow:inset 0 3px 0 #7ff6ff}
@@ -262,10 +265,11 @@ kbd.sp{min-width:150px;--c:#e9dfd4;font-weight:500;font-size:14px}
       <div class="stats" id="sRec"></div>
       <canvas id="ov"></canvas>
     </div>
+    <div id="srcAsk" role="status" hidden>How should this song be charted? Pick one to continue.</div>
     <div id="paths" hidden>
       <div class="path" id="pathTab" data-f="tab" role="button" tabindex="0" aria-pressed="false">
         <div class="pk">PATH A</div><div class="pt">TAB</div><div class="pd">Have a Guitar Pro file? Exact notes, synced to your mp3.</div>
-    <div class="feat" id="tabBox"><div><b id="tabName">Load a Guitar Pro file</b><span id="tabMeta">Guitar Pro file</span></div><label class="btn" for="tabFile">Load tab<input type="file" id="tabFile" accept=".gp,.gpx,.gp3,.gp4,.gp5,.gp7"></label></div>
+    <div class="feat" id="tabBox"><div><b id="tabName">Load a Guitar Pro file</b><span id="tabMeta">Guitar Pro file</span></div><label class="btn" for="tabFile">Load tab<input type="file" id="tabFile" accept=".gp,.gpx,.gp3,.gp4,.gp5,.gp7"></label><button id="tabForce" hidden>Use it anyway</button></div>
     <div class="opts one" id="tabOpts" hidden>
       <label for="tabPart">Tab part<select id="tabPart"></select></label>
       <label for="nudge">Tab sync <output id="nudgeO"></output><input type="range" id="nudge" min="-150" max="150" step="5"></label>
@@ -274,9 +278,10 @@ kbd.sp{min-width:150px;--c:#e9dfd4;font-weight:500;font-size:14px}
       <div class="pdiv" aria-hidden="true"></div>
       <div class="path" id="pathAI" data-f="split" role="button" tabindex="0" aria-pressed="false">
         <div class="pk">PATH B</div><div class="pt">AI SPLIT</div><div class="pd">No tab. The song is split into parts and each part is charted.</div>
+    <button id="splitGo" class="primary">Use AI split</button>
     <div class="opts one" id="splitOpts">
-      <label for="splitM">Splitter<select id="splitM"><option value="auto">Auto: AI fast, play while it works</option><option value="quick">Quick: no AI, seconds</option><option value="fast">AI fast</option><option value="best">AI best: slowest</option></select></label>
-      <label for="splitPart" id="splitPartL">Part<select id="splitPart"></select></label>
+      <label for="splitM">Splitter<select id="splitM"><option value="auto">AI: play while it works</option><option value="quick">Quick: no AI, seconds</option></select></label>
+      <label for="splitPart" id="splitPartL">Instrument<select id="splitPart"></select></label>
     </div>
       </div>
     </div>
@@ -398,7 +403,8 @@ let S={splitPart:'auto',aiPart:'mh',diff:'medium',speed:1.1,lat:0,layout:'sdfjkl
 try{Object.assign(S,JSON.parse(localStorage.getItem('kh-settings')||'{}'))}catch(e){}
 S.mode='tap';if(!(S.sv>=4)){if(S.focus!=='tab')S.focus='split';S.sv=4}
 if(!(S.sv>=5)){S.splitPart='auto';S.sv=5}
-if(!['auto','bass'].includes(S.splitPart))S.splitPart='auto';
+if(S.splitM!=='quick')S.splitM='auto'; // the slow "best" splitter is gone; its saved splits still load
+if(!['auto','melody','vocals','bass'].includes(S.splitPart))S.splitPart='auto';
 if(!S.vis)S.vis=Math.max(500,Math.min(3000,Math.round(1900/(S.speed||1.1)/50)*50)); // tap frets is the default from v11 on; switch once for older saved settings
 /* loudness normalisation: measure the loud parts of the track (95th percentile of 400 ms RMS) and bring them to about -18 dBFS RMS,
    so a brickwalled master doesn't blast and a quiet one isn't lost. Never boosts more than 2x. */
@@ -486,6 +492,19 @@ async function guitarFeatures(x,SR,prog){
 
 /* ---------- analysis: onsets, tempo, beats ---------- */
 const tick=()=>new Promise(r=>setTimeout(r,0));
+/* Does the music repeat at the tempo we found? Autocorrelation can lock on to 3/4 or 4/3 of the real tempo; the riff then never lines up with the bars.
+   Compares how strongly the song repeats after 4 and 8 beats at related tempos and returns a better beat length (s), or 0 to keep the current one. */
+function barPeriod(g,oh,fps,lat,ps,dur){
+  const dt=.04,n=Math.floor(dur/dt),D=13,nc=g.chroma.length/12,F=new Float32Array(n*D),mu=new Float32Array(D);if(n<900)return 0;
+  for(let i=0;i<n;i++){const f=Math.max(0,Math.min(nc-1,Math.round((i*dt-g.lat)*g.fps))),o=Math.round((i*dt-lat)*fps);let s=1e-9,m=0;
+    for(let j=0;j<12;j++)s+=g.chroma[f*12+j]**2;s=Math.sqrt(s);for(let j=0;j<12;j++)F[i*D+j]=g.chroma[f*12+j]/s;
+    for(let k=-2;k<=2;k++)m=Math.max(m,oh[o+k]||0);F[i*D+12]=Math.sqrt(m)*.6;for(let j=0;j<D;j++)mu[j]+=F[i*D+j]/n}
+  let e=1e-9;for(let i=0;i<n;i++)for(let j=0;j<D;j++){F[i*D+j]-=mu[j];e+=F[i*D+j]**2}
+  const memo=new Map(),rep=L=>{if(memo.has(L))return memo.get(L);let s=0;for(let i=0;i<(n-L)*D;i++)s+=F[i]*F[i+L*D];s=s/e*n/(n-L);memo.set(L,s);return s};
+  const near=T=>{const c=T/dt,w=Math.max(1,Math.round(c*.015));let b=-1,at=0;for(let L=Math.round(c)-w;L<=Math.round(c)+w;L++)if(rep(L)>b){b=rep(L);at=L}return [b,at*dt]};
+  const score=p=>{const a=near(4*p),b=near(8*p);return {v:Math.max(0,a[0])+Math.max(0,b[0]),p:b[1]/8}},cur=score(ps);let best=null;
+  for(const m of [4/3,3/4,3/2,2/3]){let p=ps*m;if(p>60/70)p/=2;if(p<60/210)p*=2;const s=score(p);if(!best||s.v>best.v)best=s}
+  return best&&best.v>.2&&best.v>1.8*cur.v+.05?best.p:0}
 async function analyze(buffer,prog,lite){
   const SR=22050,N=1024,H=256,fps=SR/H;
   const off=new OfflineAudioContext(1,Math.ceil(buffer.duration*SR),SR);
@@ -529,6 +548,7 @@ async function analyze(buffer,prog,lite){
   if(bestL>minL&&bestL<maxL){const a=acw[bestL-1],b=acw[bestL],c=acw[bestL+1],den=a-2*b+c;if(den<0)per=bestL+.5*(a-c)/den}
   // beat tracking: dynamic programming
   prog(.4,'Beat tracking');await tick();
+  const dur=buffer.duration,lat=N/(2*SR)+.005,track=per=>{
   const sc=new Float32Array(nF),bk=new Int32Array(nF).fill(-1),tight=80;
   for(let t=0;t<nF;t++){
     const lo=Math.max(0,Math.round(t-2*per)),hi=t-Math.round(per/2);let bs=-1e9,bi=-1;
@@ -536,11 +556,12 @@ async function analyze(buffer,prog,lite){
     if(bi>=0&&bs>0){sc[t]=oh[t]+bs;bk[t]=bi}else sc[t]=oh[t]}
   let end=nF-1,em=-1;for(let t=Math.max(0,nF-Math.round(per));t<nF;t++)if(sc[t]>em){em=sc[t];end=t}
   let bf=[];for(let t=end;t>=0;t=bk[t])bf.push(t);bf.reverse();
-  const ps2=per/fps,dur=buffer.duration;
-  const lat=N/(2*SR)+.005;let beats=bf.map(f=>f/fps+lat);
+  const ps2=per/fps;let beats=bf.map(f=>f/fps+lat);
   if(beats.length<4){beats=[];for(let t=0;t<dur;t+=ps2)beats.push(t)}
   while(beats[0]-ps2>-ps2*.5)beats.unshift(beats[0]-ps2);
   while(beats[beats.length-1]+ps2<dur+ps2)beats.push(beats[beats.length-1]+ps2);
+  return beats};
+  let beats=track(per);
   // peak picking
   prog(.44,'Picking notes');
   const mw=Math.round(fps*.5),peaks=[];
@@ -574,6 +595,7 @@ async function analyze(buffer,prog,lite){
   const sst=Math.max(1,Math.round(fps/4)),sn=Math.floor(nF/sst),sf=new Float32Array(sn*NB);
   for(let i=0;i<sn;i++)for(let f=i*sst;f<(i+1)*sst;f++)for(let b=0;b<NB;b++)sf[i*NB+b]+=bands[f*NB+b]/sst;
   const g=lite?null:await guitarFeatures(x,SR,p=>prog(.46+.54*p,'Isolating guitar layer'));
+  if(g){const p=barPeriod(g,oh,fps,lat,per/fps,dur);if(p){per=p*fps;beats=track(per)}}
   prog(1,'Done');
   return {dur,fps,rms,beats,bpm:60*fps/per,peaks,ov,g,oh,drums,hiE,lat,sf,sfps:fps/sst};
 }
@@ -584,7 +606,7 @@ function audioExpert(A,focus){
   for(let i=0;i<A.beats.length-1;i++){const a=A.beats[i],b=A.beats[i+1];
     for(let j=0;j<D.sub;j++)grid.push({t:a+(b-a)*j/D.sub,j,bi:i})}
   const slot=new Map();let gi=0;
-  for(const p of (gtr?A.g.peaks:A.peaks)){
+  for(const p of (gtr?A.pit?pitPeaks(A):A.g.peaks:A.peaks)){
     while(gi<grid.length-1&&Math.abs(grid[gi+1].t-p.t)<=Math.abs(grid[gi].t-p.t))gi++;
     const g=grid[gi];if(!g||Math.abs(g.t-p.t)>beat/D.sub*.55)continue;
     const w=g.j===0?(gtr?1.12:1.3):(D.sub>1&&g.j===D.sub/2)?(gtr?1.05:1.12):1;
@@ -592,7 +614,7 @@ function audioExpert(A,focus){
   }
   const cand=[...slot.values()].filter(n=>n.t>.3&&n.t<A.dur-.15).sort((a,b)=>b.w-a.w);
   const target=Math.round(D.nps*A.dur),taken=new Set(),sel=[],q=gtr?cand.map(n=>n.s).sort((x,y)=>x-y)[Math.floor(cand.length*.75)]||0:0;
-  for(const n of cand){if(sel.length>=target)break;if(n.s<q*GMIN)continue;let ok=true;
+  for(const n of cand){if(sel.length>=target)break;if(n.s<q*(gtr&&A.pit?PMIN*1.4:GMIN))continue;let ok=true;
     for(let k=1;k<D.gap;k++)if(taken.has(n.gi-k)||taken.has(n.gi+k)){ok=false;break}
     if(ok){taken.add(n.gi);sel.push(n)}}
   sel.sort((a,b)=>a.t-b.t);
@@ -686,15 +708,71 @@ function fromSource(src,dk,beat,opt){
     if(size===2){const b=n.lane+1<L?n.lane+1:n.lane-1;lanes=[Math.min(n.lane,b),Math.max(n.lane,b)]}
     else if(size>=3){const s0=Math.max(0,Math.min(L-3,n.lane));lanes=[s0,s0+1,s0+2]}
     const nx=i<keep.length-1?keep[i+1].t:n.t+99;let len=n.len>=beat*.75?Math.min(n.len,nx-n.t-beat*.25):0;if(len<beat*.5)len=0;
-    return {t:n.t,lanes,len}});
+    return {t:n.t,lanes,len,c:n.c,size}});
   return {notes,lanes:L,diff:dk,beat};
 }
-function buildChart(A,dk,focus){
-  const ex=audioExpert(A,focus),beat=60/(A.bpm<100?A.bpm*2:A.bpm),gtr=focus==='guitar'&&A.g;
-  const ch=fromSource(ex.map(n=>({t:n.t,c:n.c,metric:n.metric,size:n.lanes.length,pm:false,len:n.len})),dk,beat,gtr?{same:.5,big:5,open:'chug'}:{same:.3,big:4});
-  ch.focus=gtr?'guitar':'mix';return ch;
+function buildChart(A,dk,focus){return patternize(mixChart(A,dk,focus),dk,A)}
+function mixChart(A,dk,focus,stem){ // stem: only where this stem has notes close by
+  const near=n=>{let i=0,j=stem.length-1;while(i<j){const m=(i+j)>>1;if(stem[m].t<n.t)i=m+1;else j=m}return Math.min(Math.abs(stem[i].t-n.t),i?Math.abs(stem[i-1].t-n.t):9)<PGATE};
+  let ex=audioExpert(A,focus);if(stem&&stem.length)ex=ex.filter(near);const beat=60/(A.bpm<100?A.bpm*2:A.bpm),gtr=focus==='guitar'&&A.g;
+  const src=ex.map(n=>({t:n.t,c:n.c,metric:n.metric,size:n.lanes.length,pm:false,len:n.len})),ch=fromSource(gtr?pitched(src,A):src,dk,beat,gtr?{same:.5,big:5,open:'chug'}:{same:.3,big:4});
+  ch.focus=gtr?'guitar':'mix';ch.pit=!!(gtr&&A.pit);return ch;
 }
 
+/* ---------- what notes are sounding: Basic Pitch (Apache-2.0) on the whole mix ----------
+   Runs beside the analysis, in workers on the CPU, so it needs neither a GPU nor a stem split. Against real tabs the mix
+   does as well as the separated guitar or bass. Every guitar chart made from audio takes its pitches from here.
+   A.pit={n,o,nF}: 0..255 note and onset strength per frame for MIDI PLO..PLO+PNOTES-1. */
+const PGATE=.5,PMIN=.2; // how near a stem note must be, and how strong a start must be next to the song's strong ones
+const PLO=28,PNOTES=52,PWIN=43844,PHOP=36164,PFR=142;
+function pitWorker(){ // runs inside the worker, on windows of song audio
+  self.onmessage=async e=>{const d=e.data;try{
+    importScripts(d.ort);ort.env.wasm.wasmPaths=d.wp;ort.env.wasm.wasmBinary=d.wasm;ort.env.wasm.numThreads=1;
+    const s=await ort.InferenceSession.create(d.model,{executionProviders:['wasm']}),{x,PWIN,PHOP,PFR,PNOTES,off}=d,W=d.n,n=new Uint8Array(W*PFR*PNOTES),o=new Uint8Array(W*PFR*PNOTES);
+    for(let w=0;w<W;w++){const a=new Float32Array(PWIN);a.set(x.subarray(w*PHOP,Math.min(x.length,w*PHOP+PWIN)));
+      const r=await s.run({[s.inputNames[0]]:new ort.Tensor('float32',a,[1,PWIN,1])});
+      for(const [k,out] of [['StatefulPartitionedCall:1',n],['StatefulPartitionedCall:2',o]]){const v=r[k].data;
+        for(let f=0;f<PFR;f++)for(let p=0;p<PNOTES;p++)out[(w*PFR+f)*PNOTES+p]=Math.round(255*Math.max(0,Math.min(1,v[(f+15)*88+p+off])))}
+      postMessage({k:1})}
+    postMessage({n,o},[n.buffer,o.buffer])}catch(err){postMessage({error:String(err&&err.message||err)})}}}
+const pitKey=(b,name)=>'pit1:'+name+':'+Math.round(b.duration*10);
+async function songPitch(b,name,prog){
+  const kept=await stemsGet(pitKey(b,name));if(kept)return kept;
+  const cdn='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.30.0/dist/',b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),get=u=>fetch(u).then(r=>{if(!r.ok)throw new Error(u+' '+r.status);return r.json()});
+  const [raw,oj,mj]=await Promise.all([to22k(b),get('sep/ort.json'),get('model/pitch.json')]),model=b64(mj.b64);
+  const wasm=new Uint8Array(await new Response(new Blob([b64(oj.gz)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  const x=new Float32Array(raw.length+3840);x.set(raw,3840); // the model's first 15 frames are dropped, so lead in with silence
+  const W=Math.ceil(raw.length/PHOP),k=Math.max(1,Math.min(4,W,Math.floor((navigator.hardwareConcurrency||2)/2))),ws=[],url=URL.createObjectURL(new Blob([`(${pitWorker})()`],{type:'text/javascript'}));let done=0;
+  try{
+    const rs=await Promise.all(Array.from({length:k},(_,i)=>new Promise((res,rej)=>{const w0=Math.floor(W*i/k),w1=Math.floor(W*(i+1)/k),w=new Worker(url);ws.push(w);
+      w.onerror=e=>{e.preventDefault&&e.preventDefault();rej(new Error('pitch worker'))};
+      w.onmessage=e=>{const d=e.data;if(d.k)prog(++done/W);else if(d.error)rej(new Error(d.error));else res(d)};
+      w.postMessage({x:x.slice(w0*PHOP,Math.min(x.length,(w1-1)*PHOP+PWIN)),n:w1-w0,model,wasm,PWIN,PHOP,PFR,PNOTES,off:PLO-21,ort:window.__ortURL||cdn+'ort.min.js',wp:window.__ortWP||cdn})})));
+    const nF=W*PFR,out={nF,n:new Uint8Array(nF*PNOTES),o:new Uint8Array(nF*PNOTES)};let at=0;for(const r of rs){out.n.set(r.n,at);out.o.set(r.o,at);at+=r.n.length}
+    stemsPut(pitKey(b,name),out);return out
+  }finally{ws.forEach(w=>w.terminate());URL.revokeObjectURL(url)}}
+const pitF=(P,t)=>{const s=Math.max(0,t)*22050,w=Math.floor(s/PHOP);return Math.min(P.nF-1,w*PFR+Math.min(PFR-1,Math.round((s-w*PHOP)/256)))};
+function pitAt(P,t,room,V){ // adds to V how strongly each pitch sounds from t until the next note
+  const add=(M,a,b,g)=>{const f0=pitF(P,a),f1=Math.max(f0,pitF(P,b)),k=g/255/(f1-f0+1);for(let f=f0;f<=f1;f++)for(let p=0;p<PNOTES;p++)V[p]+=M[f*PNOTES+p]*k};
+  add(P.n,t+.02,t+(room<.13?.11:room<.22?.17:.26),1);add(P.o,t-.03,t+.05,.3);return V}
+/* one pitch per note: the root under the loudest sound (octave and fifth above it count towards it), on the path that moves least */
+function pitPath(ns,Vs){
+  const n=ns.length;if(!n)return;let V=null;const B=[];
+  for(let i=0;i<n;i++){const v=Vs[i],row=new Float32Array(PNOTES),bk=new Uint8Array(PNOTES),k=!i||ns[i].t-ns[i-1].t<1?1:.2;
+    for(let p=0;p<PNOTES;p++){let e=Math.log(v[p]+(p+12<PNOTES?.5*v[p+12]:0)+(p+7<PNOTES?.3*v[p+7]:0)+.03),bv=0;
+      if(V){bv=-1e9;for(let q=0;q<PNOTES;q++){const d=Math.abs(p-q),s=V[q]-(d?k*(.06+.01*Math.min(d,14)):0);if(s>bv){bv=s;bk[p]=q}}}
+      row[p]=e+bv}
+    V=row;B.push(bk)}
+  let p=V.indexOf(Math.max(...V));for(let i=n-1;i>=0;i--){const v=Vs[i],m=Math.max(...v);ns[i].c=PLO+p;
+    const pcs=new Set();for(let q=0;q<PNOTES;q++)if(v[q]>=.5*m&&v[q]>.2)pcs.add(q%12);ns[i].size=Math.max(1,Math.min(3,pcs.size));p=B[i][p]}}
+function pitched(ns,A){if(A.pit)pitPath(ns,ns.map((n,i)=>pitAt(A.pit,n.t,i+1<ns.length?ns[i+1].t-n.t:1,new Float32Array(PNOTES))));return ns}
+function pitPeaks(A){ // note starts: moments where the onset strength over all pitches peaks
+  const P=A.pit;if(P.pk)return P.pk;const N=P.nF,e=new Float32Array(N),out=[];
+  for(let f=0;f<N;f++){let s=0;for(let p=0;p<PNOTES;p++)s+=P.o[f*PNOTES+p];e[f]=s/255}
+  const at=f=>(Math.floor(f/PFR)*PHOP+f%PFR*256)/22050,srt=Float32Array.from(e).sort(),lo=srt[Math.floor(N*.5)];
+  for(let f=3;f<N-3;f++){let mx=e[f]>lo;for(let k=-3;k<=3&&mx;k++)if(k&&(e[f+k]>e[f]||(k<0&&e[f+k]===e[f])))mx=false;
+    if(!mx)continue;const l=out[out.length-1],t=at(f);if(l&&t-l.t<.05){if(e[f]-lo>l.s){l.t=t;l.s=e[f]-lo}continue}out.push({t,s:e[f]-lo,c:60,ch:0})}
+  Object.defineProperty(P,'pk',{value:out,enumerable:false,configurable:true});return out}
 /* ---------- AI note transcription: Spotify Basic Pitch (Apache-2.0), run in the browser ---------- */
 let bpP=null,aiRun=null;const BPT=window.__BPT||[.35,.22,8];
 const loadBP=()=>bpP||(bpP=(async()=>{if(!window.tf)await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js');if(!window.BasicPitchLib)await loadScript('bp.js');return window.BasicPitchLib})().catch(e=>{bpP=null;throw e}));
@@ -750,13 +828,15 @@ function aiSource(N,part,A){
 function aiChart(dk){
   const {src,beat}=aiSource(A.ai,S.aiPart,A);
   let s2=src;if(dk==='expert'){const acc=[],keep=[];[...src].sort((a,b)=>b.metric-a.metric).forEach(n=>{if(!acc.some(t=>Math.abs(t-n.t)<beat*.45-.005)){acc.push(n.t);keep.push(n)}});s2=keep.sort((a,b)=>a.t-b.t)}
-  const ch=fromSource(s2.filter(n=>n.t>.25&&n.t<A.dur-.1),dk,beat,{same:.5,big:5});ch.focus='ai';return ch;
+  const ch=fromSource(s2.filter(n=>n.t>.25&&n.t<A.dur-.1),dk,beat,{same:.5,big:5});ch.focus='ai';return patternize(ch,dk,A);
 }
 
 /* ---------- AI stem split: SCNet (MIT weights) in the browser, then one chart per part ---------- */
 let sepP=null,splitRun=null;
 const loadSep=()=>sepP||(sepP=(window.KHSep?Promise.resolve():loadScript('sep.js')).then(()=>window.KHSep).catch(e=>{sepP=null;throw e}));
-const SPARTS={auto:'Harmony + Melody',bass:'Bass',drums:'Drums',vocals:'Harmony + Melody',melody:'Harmony + Melody',mb:'Harmony + Melody'};
+const SPARTS={auto:'Auto mix',melody:'Guitars (harmony + melody)',vocals:'Vocal topline',bass:'Bass',drums:'Drums',mb:'Guitars + bass'};
+// instruments the player can lock: every stem that produced notes
+const splitHas=(sp,k)=>!!(sp&&sp.ev&&sp.ev[k]&&sp.ev[k].length),splitPicks=sp=>['auto',...['melody','vocals','bass','drums'].filter(k=>splitHas(sp,k))];
 const SPLITV=2,splitKey=m=>'kh-split1:'+(m&&m!=='best'?m+':':'')+song.name,stemKey=(m,b)=>({best:'v1:',fast:'f1:',quick:'q1:'}[m])+song.name+':'+Math.round(b.duration*10);
 const splitMs=()=>S.splitM==='auto'||!S.splitM?['best','fast']:[S.splitM];
 function splitRestore(){setTimeout(loadCancel,0);for(const m of splitMs())try{const c=JSON.parse(localStorage.getItem(splitKey(m))||'null');if(c&&c.v===SPLITV){A.split={...c,m};return}}catch(e){}}
@@ -817,7 +897,7 @@ async function loadCancel(){if(!song||song.cs)return;const sNow=song;const d=awa
   for(const k of ['drums','bass','other','vocals']){const L=d[k][0].length,ab=new AudioBuffer({numberOfChannels:2,length:L,sampleRate:d.sr});for(let c=0;c<2;c++){const q=d[k][c],f=new Float32Array(L);for(let i=0;i<L;i++)f[i]=q[i]/32767;ab.copyToChannel(f,c)}cs[k]=ab}
   song.cs=cs}
 function dropStems(){if(!song||!song.cs||!chart||effFocus()!=='split'||!A||!A.split||A.split.m==='quick')return [];
-  if(chart.drums)return ['drums'];if(chart.focus==='split auto')return [];const part=A.split.parts.includes(S.splitPart)?S.splitPart:A.split.parts[0];
+  if(chart.drums)return ['drums'];if(chart.focus==='split auto')return [];const part=S.splitPart;
   return part==='vocals'?['vocals']:part==='bass'?['bass']:part==='mb'?['other','bass']:['other']}
 // split stems kept in the browser (IndexedDB, mono 22.05 kHz, 16-bit) so charts can be rebuilt without splitting again
 const idb=()=>new Promise((res,rej)=>{const q=indexedDB.open('keycap-hero',1);q.onupgradeneeded=()=>q.result.createObjectStore('stems');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});
@@ -896,7 +976,7 @@ function runSplit(){
     let m=S.splitM||'auto';if(m==='auto')m='fast';
     let mono=await stemsGet(stemKey(m,b)),be='stored';if(mono)setStatus('Rebuilding part charts from the saved stems',.85);
     if(!mono&&m==='quick'){be='quick';mono=await quickStems(b,p=>{jobChk(.85*p);setStatus(`Stage 2/3 · Quick split, ${Math.round(p*100)}%`,.85*p)});stemsPut(stemKey(m,b),mono)}
-    else if(!mono){const ch=[b.getChannelData(0),b.numberOfChannels>1?b.getChannelData(1):b.getChannelData(0)],step=window.__STEP??(m==='fast'?.9:undefined);
+    else if(!mono){const ch=[b.getChannelData(0),b.numberOfChannels>1?b.getChannelData(1):b.getChannelData(0)],step=window.__STEP??.9;
     be='';const where=()=>be==='webgpu'?'GPU':'CPU';
     const onStage=s=>{jobChk(0);if(s.startsWith('separate:')){be=s.slice(9);setStatus(`Stage 2/3 · Splitting on the ${where()}, 0%`,0)}else setStatus(s==='model'?'Stage 1/3 · Loading the stem model':'Stage 1/3 · Loading the stem splitter',0)};
     const progress=p=>{if(p&&p.totalChunks){jobChk(.85*(p.chunk-1)/p.totalChunks);setStatus(`Stage 2/3 · Splitting on the ${where()}, ${Math.round(p.chunk/p.totalChunks*100)}%${SPLIT_BG?' · you can play meanwhile':''}`,.85*p.chunk/p.totalChunks)}};
@@ -917,12 +997,13 @@ function runSplit(){
     for(let i=0;i<ks.length;i++){const k=ks[i],q=mono[k==='melody'?'other':k],sb=new AudioBuffer({numberOfChannels:1,length:q.length,sampleRate:22050}),f=new Float32Array(q.length);
       for(let j=0;j<q.length;j++)f[j]=q[j]/32767;sb.copyToChannel(f,0);
       ev[k]=await stemEvents(k,sb,p=>{jobChk(.85+.15*(i+p)/ks.length);setStatus(`Stage 3/3 · Charting the ${SPARTS[k].toLowerCase()} stem`,.85+.15*(i+p)/ks.length)})}
+    if(song!==sNow)return;
     const nps=k=>ev[k].filter(e=>!(e.pk<=.2)).length/A.dur,cover=k=>{const w=new Set(ev[k].filter(e=>!(e.pk<=.2)).map(e=>Math.floor(e.t/8)));return w.size/Math.ceil(A.dur/8)};
     const sparse=k=>nps(k)<.6||cover(k)<.35,dens={};for(const k of ks)dens[k]={nps:+nps(k).toFixed(2),cover:+cover(k).toFixed(2)};
     const parts=['vocals',...(sparse('melody')||sparse('bass')?['mb']:['melody','bass'])];
     const sp={v:SPLITV,ev,parts,dens,be,m};A.split=sp;try{localStorage.setItem(splitKey(m),JSON.stringify(sp))}catch(e){}
-    return sp})().then(sp=>{splitRun=null;SPLIT_BG=false;document.body.classList.remove('splitting');jobEnd();if(!sp)return;const inGame=state==='play'||state==='pause'||state==='done';setStatus(`Split into ${sp.parts.length+1} parts (${{quick:'quick',fast:'AI fast',best:'AI best'}[sp.m]}).${inGame?' The split chart is ready from the menu.':' Press Start or Space.'}`,1);if(!inGame)rechart()})
-    .catch(e=>{splitRun=null;SPLIT_BG=false;document.body.classList.remove('splitting');jobEnd();const c=/cancelled/.test(e.message);if(!c)console.error(e);setStatus(c?(S.focus==='tab'?'Using the tab, AI split stopped.':'Stem split cancelled.'):'Stem split failed: '+(e.message||e),0);if(S.focus!=='tab')S.focus='guitar';rechart()});
+    return sp})().then(sp=>{splitRun=null;SPLIT_BG=false;document.body.classList.remove('splitting');jobEnd();if(song!==sNow){if(A&&state==='ready')rechart();return}if(!sp)return;const inGame=state==='play'||state==='pause'||state==='done';setStatus(`Split into ${sp.parts.length+1} parts (${{quick:'quick',fast:'AI',best:'AI'}[sp.m]}).${inGame?' The split chart is ready from the menu.':' Press Start or Space.'}`,1);if(!inGame)rechart()})
+    .catch(e=>{splitRun=null;SPLIT_BG=false;document.body.classList.remove('splitting');jobEnd();if(song!==sNow){if(A&&state==='ready')rechart();return}const c=/cancelled/.test(e.message);if(!c)console.error(e);setStatus(c?(S.focus==='tab'?'Using the tab, AI split stopped.':'Stem split cancelled.'):'Stem split failed: '+(e.message||e),0);if(S.focus!=='tab')S.focus='guitar';rechart()});
 }
 // beat grid with straight 16ths and 8th-note triplets, so a rap flow keeps its swing
 function flowSnap(ev,A,tol){
@@ -944,8 +1025,8 @@ function easyFrom(med){if(!med||!med.notes)return med;const L=DIFF.easy.lanes,bt
   const order=src.map((_,i)=>i).sort((a,b)=>pr[b]-pr[a]||src[a].t-src[b].t),acc=[],keep=[];
   for(const i of order){const t=src[i].t;let lo=0,hi=acc.length;while(lo<hi){const m=(lo+hi)>>1;if(acc[m]<t)lo=m+1;else hi=m}if((lo>0&&t-acc[lo-1]<gap)||(lo<acc.length&&acc[lo]-t<gap))continue;acc.splice(lo,0,t);keep.push(src[i])}
   keep.sort((a,b)=>a.t-b.t);const ML=med.lanes||5,map=l=>Math.max(0,Math.min(L-1,Math.round(l*(L-1)/Math.max(1,ML-1))));
-  const notes=keep.map((n,i)=>{const nx=i<keep.length-1?keep[i+1].t:n.t+99,len=n.len?Math.max(0,Math.min(n.len,nx-n.t-rb*.5)):0;return {t:n.t,lanes:[map(Math.min(...n.lanes))],len:len>=rb*.6?len:0}});
-  return {...med,notes,lanes:L,diff:'easy',beat:med.beat}}
+  const notes=keep.map((n,i)=>{const nx=i<keep.length-1?keep[i+1].t:n.t+99,len=n.len?Math.max(0,Math.min(n.len,nx-n.t-rb*.5)):0;return {t:n.t,lanes:[map(Math.min(...n.lanes))],len:len>=rb*.6?len:0,c:n.c,size:1}});
+  return patternize({...med,notes,lanes:L,diff:'easy',beat:med.beat,pat:null},'easy',A)}
 function splitChart(dk,spIn,partIn){
   if(dk==='easy'&&S.inst!=='drums')return easyFrom(splitChart('medium',spIn,partIn));
   const sp=spIn||A.split,beat=60/(A.bpm<100?A.bpm*2:A.bpm);
@@ -957,9 +1038,13 @@ function splitChart(dk,spIn,partIn){
     const ch=drumReduce([...slot.values()].filter(e=>e.t>.3&&e.t<A.dur-.1),dk,beat);ch.focus='split drums';return ch}
   const has=k=>sp.parts.includes(k)||(sp.ev&&sp.ev[k]&&sp.ev[k].length);
   if(!partIn&&(S.splitPart==='auto'||!has(S.splitPart)))return reelChart(sp,dk);
-  const part=partIn||(has(S.splitPart)?S.splitPart:sp.parts[0]);
+  return patternize(partChart(dk,sp,partIn||(has(S.splitPart)?S.splitPart:sp.parts[0])),dk,A)}
+function partChart(dk,sp,part){ // one stem as charted, before patterns
+  const beat=60/(A.bpm<100?A.bpm*2:A.bpm);
   let ev=part==='mb'?[...sp.ev.melody.map(e=>({...e})),...sp.ev.bass.map(e=>({...e,c:e.c-24}))].sort((a,b)=>a.t-b.t):sp.ev[part].map(e=>({...e}));
   if(part==='mb'){const o=[];for(const e of ev){const l=o[o.length-1];if(l&&e.t-l.t<.06){if(e.pk>l.pk)o[o.length-1]=e}else o.push(e)}ev=o}
+  // guitars: starts and pitches heard in the mix, wherever the stem says they are playing
+  if(A.pit&&(part==='melody'||part==='mb')){const ch=mixChart(A,dk,'guitar',ev);ch.focus='split '+part;return ch}
   ev=ev.filter(e=>e.pk>(part==='vocals'?.12:.1));
   const src=flowSnap(ev,A,beat/8).filter(n=>n.t>.25&&n.t<A.dur-.1).map(n=>({t:n.t,c:n.c,size:part==='vocals'||part==='bass'?1:n.size,pm:false,len:n.len>=beat*.9?n.len:0,metric:n.metric}));
   const ch=fromSource(src,dk,beat,part==='vocals'?{same:.25,big:5,phrase:.6}:part==='bass'?{same:.6,big:5}:{same:.5,big:5});ch.focus='split '+part;return ch;
@@ -971,7 +1056,7 @@ function reelChart(sp,dk){
   if(dk==='easy'&&S.inst!=='drums')return easyFrom(reelChart(sp,'medium'));
   const parts=[...new Set([...sp.parts.filter(k=>k!=='mb'&&k!=='bass'),...(sp.ev.melody?['melody']:[])])].filter(k=>sp.ev[k]&&sp.ev[k].length);
   if(!parts.length)return buildChart(A,dk,'guitar');
-  const chs=parts.map(k=>splitChart(dk,sp,k));if(S.inst!=='drums'){chs.push(buildChart(A,dk,'guitar'));parts.push('mix')}
+  const chs=parts.map(k=>partChart(dk,sp,k));if(S.inst!=='drums'){chs.push(mixChart(A,dk,'guitar'));parts.push('mix')}
   const L=chs[0].lanes,tgt={easy:1.5,medium:3,hard:4.3,expert:5.8}[dk]||3.5,prior={vocals:1.04,melody:.97,bass:.84,mix:1.02};
   const on=(A.peaks||[]).map(x=>x.t),near=t=>{let lo=0,hi=on.length-1;if(hi<0)return 1;while(lo<hi){const m=(lo+hi)>>1;if(on[m]<t)lo=m+1;else hi=m}return Math.min(Math.abs(on[lo]-t),lo?Math.abs(on[lo-1]-t):9)<=.035};
   const bars=A.beats.filter((_,i)=>i%8===0);if(bars.length<2)return chs[0];const win=[];for(let i=0;i<bars.length;i++)win.push([bars[i],bars[i+1]??A.dur+1]);
@@ -980,9 +1065,9 @@ function reelChart(sp,dk){
   const sw=.9,V=[em[0].slice()],B=[];
   for(let i=1;i<em.length;i++){const row=[],bk=[];for(let j=0;j<chs.length;j++){let bv=-1e9,bj=0;for(let k=0;k<chs.length;k++){const v=V[i-1][k]-(k===j?0:sw);if(v>bv){bv=v;bj=k}}row.push(bv+em[i][j]);bk.push(bj)}V.push(row);B.push(bk)}
   let j=0;for(let k=1;k<chs.length;k++)if(V[V.length-1][k]>V[V.length-1][j])j=k;const pick=new Array(em.length);pick[em.length-1]=j;for(let i=em.length-1;i>0;i--){j=B[i-1][j];pick[i-1]=j}
-  const out=[];win.forEach(([a,b],i)=>{for(const n of chs[pick[i]].notes)if(n.t>=a&&n.t<b){const l=out[out.length-1];if(l&&n.t-l.t<.08)continue;if(l&&l.len&&l.t+l.len>n.t-.05)l.len=Math.max(0,n.t-.05-l.t);out.push({...n,lanes:[...n.lanes]})}});
+  const out=[];win.forEach(([a,b],i)=>{for(const n of chs[pick[i]].notes)if(n.t>=a&&n.t<b){const l=out[out.length-1];if(l&&n.t-l.t<.08)continue;if(l&&l.len&&l.t+l.len>n.t-.05)l.len=Math.max(0,n.t-.05-l.t);out.push({...n,lanes:[...n.lanes],pit:chs[pick[i]].pit})}});
   const plan=pick.map(k=>parts[k]),use={};for(const k of plan)use[k]=(use[k]||0)+1;
-  return {...chs[0],notes:out,focus:'split auto',plan,use}}
+  return patternize({...chs[0],pit:false,notes:out,focus:'split auto',plan,use},dk,A)}
 /* while the AI split runs, chart from a fast DSP split (centre/side + HPSS + bands) through the same auto picker */
 let qRun=null;
 function quickAuto(){if(qRun||!song||!A||A.qsplit)return;const sNow=song,b=song.buffer;
@@ -991,6 +1076,96 @@ function quickAuto(){if(qRun||!song||!A||A.qsplit)return;const sNow=song,b=song.
     const ev={};for(const k of ['vocals','melody','bass']){const q=mono[k==='melody'?'other':k],sb=new AudioBuffer({numberOfChannels:1,length:q.length,sampleRate:22050}),f=new Float32Array(q.length);for(let j=0;j<q.length;j++)f[j]=q[j]/32767;sb.copyToChannel(f,0);ev[k]=await stemEvents(k,sb,()=>{})}
     if(song!==sNow)return;A.qsplit={v:SPLITV,ev,parts:['vocals','melody','bass'],m:'quick'};try{localStorage.setItem(splitKey('quick'),JSON.stringify(A.qsplit))}catch(e){}})()
     .catch(e=>console.warn('quick auto chart failed',e)).finally(()=>{qRun=null;if(song===sNow&&A&&A.qsplit&&!A.split&&!(state==='play'||state==='pause'||state==='done'))rechart()})}
+/* ---------- patterns: repeated bars, steady hands, chord shapes ----------
+   Runs last on charts made from audio (never on tabs or drums). Pitch tracking is noisy, so one bar on its own gives scattered lanes.
+   Bars that sound alike are grouped; the group votes on one rhythm, one contour and one set of chords, and every bar in it plays that. */
+const PTICK=[0,3,4,6,8,9,12]; // 16ths and triplets, in twelfths of a beat
+function patGrid(A){ // beats at playing speed, as [start,end]
+  const o=[];for(let i=0;i<A.beats.length-1;i++){const a=A.beats[i],b=A.beats[i+1];if(A.bpm<100){const m=(a+b)/2;o.push([a,m],[m,b])}else o.push([a,b])}return o}
+/* what each beat sounds like, from four angles: guitar chroma per half beat, onset strength per 16th, tone colour, and bass notes once stems exist.
+   Each is taken relative to the song's average beat, so the likeness is about the riff and not the key or the mix. */
+function patFeat(A,bt){
+  const g=A.g,sp=A.split||A.qsplit,bs=!A.pit&&sp&&sp.ev&&sp.ev.bass,out=[];
+  const unit=(v,o,n)=>{let s=1e-9;for(let j=0;j<n;j++)s+=v[o+j]**2;s=Math.sqrt(s);for(let j=0;j<n;j++)v[o+j]/=s};
+  const add=fn=>{const F=bt.map(fn),D=F[0].length,mu=new Float32Array(D);for(const f of F)for(let j=0;j<D;j++)mu[j]+=f[j]/F.length;for(const f of F)for(let j=0;j<D;j++)f[j]-=mu[j];out.push(F)};
+  if(A.pit){const P=A.pit;add(([a,b])=>{const v=new Float32Array(48);for(let h=0;h<4;h++){const f0=pitF(P,a+(b-a)*h/4),f1=Math.max(f0+1,pitF(P,a+(b-a)*(h+1)/4));
+    for(let f=f0;f<f1;f++)for(let p=0;p<PNOTES;p++)v[h*12+p%12]+=P.n[f*PNOTES+p];unit(v,h*12,12)}return v})}
+  else if(g){const nc=g.chroma.length/12;add(([a,b])=>{const v=new Float32Array(24);for(let h=0;h<2;h++){const f0=Math.max(0,Math.round((a+(b-a)*h/2-g.lat)*g.fps)),f1=Math.min(nc,Math.round((a+(b-a)*(h+1)/2-g.lat)*g.fps));
+    for(let f=f0;f<f1;f++)for(let j=0;j<12;j++)v[h*12+j]+=g.chroma[f*12+j];unit(v,h*12,12)}return v})}
+  add(([a,b])=>{const v=new Float32Array(4);for(let q=0;q<4;q++){const f=Math.round((a+(b-a)*q/4-A.lat)*A.fps);let m=0;for(let k=-2;k<=3;k++)m=Math.max(m,A.oh[f+k]||0);v[q]=Math.sqrt(m)}return v});
+  if(A.sf&&A.sf.length>=36)add(([a])=>{const i=Math.min(Math.floor(A.sf.length/36)-1,Math.round(a*A.sfps));return Float32Array.from(A.sf.subarray(i*36,i*36+36))});
+  if(bs&&bs.length)add(([a,b])=>{const v=new Float32Array(24);for(let h=0;h<2;h++){const x=a+(b-a)*h/2-.04,y=x+(b-a)/2;for(const e of bs)if(e.t>=x&&e.t<y)v[h*12+((Math.round(e.c)%12)+12)%12]+=e.pk;unit(v,h*12,12)}return v});
+  return out}
+/* likeness of every pair of bars (first beat ph, then every fourth). Neighbouring bars count too: a riff that comes back brings its surroundings along. */
+function patSim(X,n,ph){
+  const st=[];for(let i=ph;i+3<n;i+=4)st.push(i);const N=st.length,R=new Float32Array(N*N),M=new Float32Array(N*N);
+  for(const F of X){const D=F[0].length,nr=st.map(a=>{let s=1e-9;for(let k=0;k<4;k++)for(let j=0;j<D;j++)s+=F[a+k][j]**2;return Math.sqrt(s)});
+    for(let x=0;x<N;x++)for(let y=x+1;y<N;y++){let s=0;for(let k=0;k<4;k++){const p=F[st[x]+k],q=F[st[y]+k];for(let j=0;j<D;j++)s+=p[j]*q[j]}R[x*N+y]+=s/(nr[x]*nr[y]*X.length)}}
+  for(let x=0;x<N;x++)for(let y=x+1;y<N;y++){let s=0,c=0;for(let k=-2;k<=2;k++){const a=x+k,b=y+k;if(a<0||b>=N)continue;const w=k?.5:1;s+=w*R[a*N+b];c+=w}M[x*N+y]=M[y*N+x]=s/c}
+  return {st,N,M}}
+function patBars(A){ // cached per analysis; stems arriving later add the bass angle
+  const key=A.pit?'p':A.split?'s':A.qsplit?'q':'m';if(A.patC&&A.patC.key===key)return A.patC;
+  const bt=patGrid(A),X=patFeat(A,bt);let best=null;
+  // bar line: the offset whose bars find the closest matches elsewhere
+  for(let ph=0;ph<4;ph++){const S=patSim(X,bt.length,ph);let s=0;for(let x=0;x<S.N;x++){let m=0;for(let y=0;y<S.N;y++)if(y!==x)m=Math.max(m,S.M[x*S.N+y]);s+=m}s/=S.N||1;if(!best||s>best.s+.004)best={...S,s,ph}}
+  const c={key,bt,...best};Object.defineProperty(A,'patC',{value:c,configurable:true,writable:true,enumerable:false});return c}
+const patMed=a=>{const s=[...a].sort((x,y)=>x-y);return s[s.length>>1]};
+/* lanes for one bar: the cheapest path that follows the direction of the pitch, gives one pitch one lane, and keeps the hand in place */
+function patLanes(ns,L,from,home,ex){
+  if(!ns.length)return;const step=dc=>{let d=dc;if(!ex){while(d>9)d-=12;while(d<-9)d+=12}const a=Math.abs(d);return a<1?0:Math.sign(d)*(a<6?1:2)};
+  const mid=(L-1)/2,V=[],B=[];
+  ns.forEach((n,i)=>{const row=[],bk=[];
+    for(let l=0;l<L;l++){const stay=.12*Math.abs(l-home)+(Math.abs(l-home)>2?.6:0)+(Math.abs(l-mid)>mid-.1?.08:0);
+      if(!i){row.push(stay+(from==null?0:.3*Math.abs(l-from)));bk.push(0);continue}
+      let bv=1e9,bj=0;const want=step(n.c-ns[i-1].c);
+      for(let k=0;k<L;k++){const d=l-k,v=V[i-1][k]+.25*Math.abs(d)+Math.abs(d-want)*.7+(want&&Math.sign(d)!==Math.sign(want)?.5:0)+(!want&&d?.8:0);if(v<bv){bv=v;bj=k}}
+      row.push(bv+stay);bk.push(bj)}
+    V.push(row);B.push(bk)});
+  let l=V[V.length-1].indexOf(Math.min(...V[V.length-1]));for(let i=ns.length-1;i>=0;i--){ns[i].lane=l;l=B[i][l]}
+  // one pitch, one lane inside the bar
+  const by=new Map();for(const n of ns){const p=ex?Math.round(n.c):Math.round(n.c)%12;(by.get(p)||by.set(p,[]).get(p)).push(n)}
+  for(const g of by.values()){const m=patMed(g.map(n=>n.lane));for(const n of g)n.lane=m}
+}
+function patShape(n,L,dk,room){ // two-key shapes by default, three keys only on strong beats with room around them
+  if(n.size<2||L<5||dk==='easy')return [n.lane];
+  const p=((Math.round(n.c)%12)+12)%12,l=n.lane,wide=p%3===1;
+  if(dk==='expert'&&n.size>2&&n.tk%12===0&&room>.3){const s=Math.min(l,L-(wide?4:3));return wide?[s,s+1,s+3]:[s,s+1,s+2]}
+  const w=wide?2:1;return l+w<L?[l,l+w]:[l-w,l]}
+function patternize(ch,dk,A){
+  if(!ch||!ch.notes||ch.notes.length<8||ch.pat||!A||!A.beats||A.beats.length<9||!A.oh)return ch;
+  const L=ch.lanes,{bt,ph,N,M}=patBars(A),beat=ch.beat||60/A.bpm,gap=dk==='easy'?.3:(GAPB[dk]||0)*beat*.98;
+  const at=Array.from(bt,()=>[]);let bi=0;
+  for(const n of ch.notes){while(bi<bt.length-1&&n.t>=bt[bi][1]-.02)bi++;const [a,b]=bt[bi],u=(n.t-a)/(b-a)*12;let q=PTICK.reduce((m,x)=>Math.abs(x-u)<Math.abs(m-u)?x:m,0),i=bi;
+    if(q===12){q=0;i++;if(i>=bt.length)continue}at[i].push({...n,q})}
+  const bars=[];for(let i=ph-4;i<bt.length;i+=4){const ns=[],seen=new Set();for(let k=0;k<4;k++)for(const n of at[i+k]||[]){const tk=k*12+n.q;if(!seen.has(tk)){seen.add(tk);ns.push({...n,tk})}}bars.push({i,ns:ns.sort((a,b)=>a.tk-b.tk)})}
+  // group bars that sound alike and already share part of their rhythm
+  const G=[];for(const b of bars){if(!b.ns.length||b.i<0)continue;let best=null,bs=.3;const s1=new Set(b.ns.map(n=>n.tk));
+    for(const g of G){let s=0;for(const x of g.m)s+=M[(x.i-ph)/4*N+(b.i-ph)/4]/g.m.length;if(!(s>bs))continue;const h=g.m[0].ns;let c=0;for(const n of h)if(s1.has(n.tk))c++;if(c/(h.length+s1.size-c)<.1)continue;bs=s;best=g}
+    if(best){best.m.push(b);b.g=best}else{b.g={m:[b]};G.push(b.g)}}
+  for(const b of bars)if(b.ns.length&&!b.g)b.g={m:[b]};
+  // each group gets a hand position by how high it sits among the groups, so the hand moves when the riff changes and not inside it
+  const all=[...new Set(bars.filter(b=>b.g).map(b=>b.g))];for(const g of all)g.h=patMed(g.m.flatMap(m=>m.ns.map(n=>n.c??60)));[...all].sort((a,b)=>a.h-b.h).forEach((g,i,o)=>{g.home=.4+(L-1.8)*(o.length>1?i/(o.length-1):.5)});
+  let from=null;const out=[];
+  for(const b of bars){if(!b.g)continue;const g=b.g;
+    if(!g.p){ // the vote
+      const V=new Map();for(const m of g.m)for(const n of m.ns)(V.get(n.tk)||V.set(n.tk,[]).get(n.tk)).push(n);
+      const two=g.m.length===2,need=two?2:g.m.length/2,tb=bt[Math.max(0,b.i)],bl=tb[1]-tb[0];let p=[...V].filter(([tk,v])=>v.length>=need||(two&&g.m[0].ns.some(n=>n.tk===tk))).map(([tk,v])=>({tk,w:v.length+(tk%12===0?.6:tk%6===0?.3:0),c:patMed(v.map(n=>n.c??60)),size:(z=>z<1.34?1:z<1.9?2:3)(v.reduce((x,n)=>x+(n.size||n.lanes.length||1),0)/v.length),len:patMed(v.map(n=>n.len||0)),pit:v.filter(n=>n.pit??ch.pit).length*2>v.length}));
+      const keep=[];for(const n of [...p].sort((x,y)=>y.w-x.w||x.tk-y.tk))if(!keep.some(k=>Math.abs(k.tk-n.tk)*bl/12<Math.max(gap,.06)))keep.push(n);p=keep.sort((x,y)=>x.tk-y.tk);
+      // a bar that is mostly chords is a chord riff all the way through
+      if(p.length>2&&dk!=='easy'&&dk!=='medium'&&p.filter(n=>n.size>1).length>=p.length*.45)for(const n of p)n.size=Math.max(2,n.size);
+      // guitar: listen to every bar of the group at once, so one unclear hit does not bend the line
+      const hp=A.pit?p.filter(n=>n.pit):[];
+      if(hp.length){const ts=hp.map(n=>({t:n.tk*bl/12}));
+        pitPath(ts,hp.map((n,i)=>{const V=new Float32Array(PNOTES),room=hp[i+1]?(hp[i+1].tk-n.tk)*bl/12:1;
+          for(const m of g.m){const k=bt[m.i+Math.floor(n.tk/12)];if(k)pitAt(A.pit,k[0]+(k[1]-k[0])*(n.tk%12)/12,room,V)}return V.map(v=>v/g.m.length)}));
+        hp.forEach((n,i)=>{n.c=ts[i].c;if(dk!=='easy')n.size=ts[i].size})}
+      patLanes(p,L,from,g.home,hp.length===p.length);
+      p.forEach((n,i)=>{const room=Math.min(i?(n.tk-p[i-1].tk)*bl/12:9,p[i+1]?(p[i+1].tk-n.tk)*bl/12:9);n.lanes=(room<.15||(dk==='medium'&&n.tk%12))?[n.lane]:patShape(n,L,dk,room)});g.p=p}
+    for(const n of g.p){const k=b.i+Math.floor(n.tk/12);if(!bt[k])continue;const [a,e]=bt[k],t=a+(e-a)*(n.tk%12)/12;if(t<.25||t>A.dur-.1)continue;out.push({t,lanes:[...n.lanes],len:n.len,c:n.c,size:n.size,pit:n.pit})}
+    if(g.p.length)from=g.p[g.p.length-1].lane}
+  const ns=[];for(const n of out){const l=ns[ns.length-1];if(l&&n.t-l.t<Math.max(gap,.06))continue;if(l&&l.len)l.len=Math.min(l.len,n.t-l.t-beat*.25);ns.push(n)}
+  for(const n of ns)if(n.len<beat*.5)n.len=0;
+  return {...ch,notes:ns,pat:{groups:G.length,bars:bars.filter(b=>b.g).length}}}
 /* ---------- Guitar Pro tab import ---------- */
 let TAB=null,atP=null;
 const loadAT=()=>atP||(atP=new Promise((res,rej)=>{const s=document.createElement('script');
@@ -1055,6 +1230,58 @@ function drumPick(T,A,R,mkWarp,pts,val){try{
   R.dcand={dR:+dR.toFixed(3),dD:+dD.toFixed(3),oR:+oR.toFixed(3),oD:+oD.toFixed(3)};
   if((dD>dR*1.25&&oD>=oR*.9)||(dD>dR*1.6&&oD>=oR*.8)){D.conf=R.conf;D.cand=R.cand;D.dcand=R.dcand;return D}
   return R}catch(e){console.warn('drum align',e);return R}}
+// Whole-song offset search. The matchers above commit to one straight line or to the opening section, so when the tab's tempo is off
+// by a fraction of a percent in only part of the song, a repeat of the riff a few bars away can win. Here every offset stays open:
+// kick, snare and onset evidence adds up along slowly drifting paths over the full song, and only the true offset scores throughout.
+const WSC=[.955,.97,.985,1,1.015,1.03,1.045],WSC2=Array.from({length:17},(_,i)=>+(1.03**(i-8)).toFixed(4));
+function widePick(T,A,R,mkWarp,pts,dt,SC){try{const chr=dt&&dt.cs;
+  const fps=A.fps,lat=A.lat||0,n=A.oh.length,step=2,dr=T.drums||[],inK=(...k)=>dr.filter(e=>k.includes(e.key)).map(e=>e.t);
+  const norm=E=>{let m=0,v=0;for(const x of E)m+=x;m/=n;for(const x of E)v+=(x-m)**2;const sd=Math.sqrt(v/n)||1;return E.map(x=>Math.min(4,(x-m)/sd))};
+  const imp=kind=>{const E=new Float32Array(n);for(const e of A.drums||[]){if(e.kind!==kind)continue;const f=Math.round((e.t-lat)*fps),w=Math.min(3,e.s||1);
+    for(let k=-3;k<=3;k++)if(f+k>=0&&f+k<n)E[f+k]=Math.max(E[f+k],w*(1-Math.abs(k)/4))}return norm(E)};
+  const src=[[pts,norm(Float32Array.from(A.oh))],[inK(35,36),imp('kick')],[inK(37,38,40),imp('snare')]].filter(([P])=>P.length>=20);
+  const last=Math.max(...src.map(([P])=>P[P.length-1])),nA=Math.ceil(last/step)+1;if(!src.length||nA<8)return R;
+  const win=src.map(([P])=>Array.from({length:nA},(_,i)=>P.filter(t=>t>=(i-1)*step&&t<(i+1)*step)));
+  // evidence for window i when tab time t sits at audio time s*t+o; notes outside the recording cost a little
+  // the search uses at most 20 notes per source and window to stay quick; the refinement below uses them all
+  const thin=win.map(w=>w.map(P=>{const k=Math.ceil(P.length/20);return k>1?P.filter((_,i)=>i%k===0):P}));
+  const ev=(i,s,o,wn=win)=>{let v=0;for(let q=0;q<src.length;q++){const P=wn[q][i],E=src[q][1];if(!P.length)continue;let a=0;
+    for(const t of P){const x=(s*t+o)*fps,k=Math.floor(x);a+=k<0||k>=n-1?-.3:E[k]+(E[k+1]-E[k])*(x-k)}v+=a/Math.sqrt(P.length)}return v};
+  // windows squeezed or stretched beyond reason (notes piled on one loud hit) count against a pick
+  const evS=(i,s,o)=>s<.6||s>1.6?-1:ev(i,s,o);
+  const total=f=>{let v=0;for(let i=0;i<nA;i++){const a=(i-1)*step,b=(i+1)*step,s=(f(b)-f(a))/(b-a);v+=evS(i,s,f(a)-s*a)}return v/nA};
+  // a tab can leave out a repeat the recording plays: at a high cost the path may skip ahead, never back.
+  // state: offset at the window centre x local tempo ratio. Offsets follow the ratio, may wobble a few frames, and the ratio may change at a cost
+  const nS=SC.length,lo=-15,nD=Math.ceil(60*fps),jmp=30+5*src.length,K=3,pen=.2,swc=3,off=j=>lo+j/fps,bk=[];let cur=null;
+  for(let i=0;i<nA;i++){const c=i*step,nx=new Float32Array(nS*nD),b=new Int32Array(nS*nD);let top=null,tk=null,far=null,fk=null;
+    if(cur){top=new Float32Array(nD).fill(-1e9);tk=new Uint8Array(nD);for(let q=0;q<nS;q++)for(let j=0;j<nD;j++)if(cur[q*nD+j]>top[j]){top[j]=cur[q*nD+j];tk[j]=q}
+      far=new Float32Array(nD);fk=new Int32Array(nD);let m=-1e9,mk=0;for(let j=0;j<nD;j++){far[j]=m-jmp;fk[j]=mk;if(top[j]>m){m=top[j];mk=tk[j]*nD+j}}}
+    for(let q=0;q<nS;q++){const s=SC[q],sh=Math.round((s-1)*step*fps);
+      for(let j=0;j<nD;j++){let bv=0,bj=0;
+        if(cur){bv=-1e9;for(let d=-K;d<=K;d++){const k=j-sh+d;if(k<0||k>=nD)continue;const p=pen*Math.abs(d),v=cur[q*nD+k]-p,w=top[k]-swc-p;if(v>bv){bv=v;bj=q*nD+k}if(w>bv){bv=w;bj=tk[k]*nD+k}}if(far[j]>bv){bv=far[j];bj=fk[j]}}
+        nx[q*nD+j]=bv+ev(i,s,off(j)+c-s*c,thin);b[q*nD+j]=bj}}
+    cur=nx;bk.push(b)}
+  let j=0;for(let k=1;k<cur.length;k++)if(cur[k]>cur[j])j=k;const path=new Array(nA),sp=new Array(nA);
+  for(let i=nA-1;i>=0;i--){path[i]=off(j%nD);sp[i]=SC[Math.floor(j/nD)];j=bk[i][j]}
+  // sub-frame refinement, then a running median so one noisy window can't bend the beat
+  const fine=path.map((o,i)=>{let bv=-1e9,bo=o;for(let e=-.04;e<=.0401;e+=.004){const v=ev(i,sp[i],o+e+(1-sp[i])*i*step)-Math.abs(e)*5;if(v>bv){bv=v;bo=o+e}}return bo});
+  const sm=fine.map((_,i)=>{const w=[];for(let k=Math.max(0,i-2);k<=Math.min(nA-1,i+2);k++)w.push(fine[k]-(k-i)*step*(sp[i]-1));w.sort((a,b)=>a-b);return w[w.length>>1]});
+  const Wd={a:lat,s:1,sm,seg:step,lf:1,path:1,av2:1,av3:1,av4:1,wide:1},f=al=>{const W=mkWarp(al);return t=>W(t)-lat};
+  const eR=total(f(R)),eW=total(f(Wd)),cR=chr?chr(f(R)):0,cW=chr?chr(f(Wd)):0;
+  // match report for a pick: timing evidence overall and per 24 s block, and how far its harmony beats the same tab at wrong offsets
+  const rep=al=>{const W=f(al),bl=[],m=[],inA=t=>W(t)>=0&&W(t)<=A.dur;let e=0,n0=0,out=0;
+    for(let i=0;i+4<=nA;i+=12){let v=0,c=0;for(let k=i;k<Math.min(nA,i+12);k++){if(!inA(k*step))continue;const a=(k-1)*step,b=(k+1)*step,s=(W(b)-W(a))/(b-a);v+=evS(k,s,W(a)-s*a);c++}
+      if(c>=4){bl.push(+(v/c).toFixed(2));e+=v;n0+=c}else out++}
+    let z=0;if(chr){for(let k=1;k<=24;k++){const o=(k<13?-1:1)*((k%12)*3.37+5);m.push(chr(t=>((W(t)+o)%A.dur+A.dur)%A.dur,inA))}const u=m.reduce((a,b)=>a+b)/24,sd=Math.sqrt(m.reduce((a,b)=>a+(b-u)**2,0)/24)||1;z=(chr(W,inA)-u)/sd}
+    return {e:+(n0?e/n0:0).toFixed(2),z:+z.toFixed(1),bl,out}};
+  R.wcand=Wd.wcand={eR:+eR.toFixed(3),eW:+eW.toFixed(3),cR:+cR.toFixed(3),cW:+cW.toFixed(3)};
+  // replace the earlier pick only on clearly better timing, or somewhat better timing that the harmony confirms
+  if((eR<=0&&eW>.5)||(eW>eR*1.15&&cW>=cR-.02)||(eW>eR*1.04&&cW>=cR+.02)){Wd.conf=R.conf;Wd.cand=R.cand;Wd.dcand=R.dcand;Wd.m=rep(Wd);return Wd}
+  R.m=rep(R);return R}catch(e){console.warn('wide align',e);return R}}
+// does the tab belong to this recording? A wrong tab can still collect timing evidence on a steady beat, but its harmony then fits no better
+// than at random offsets. 'part': right song, but a good share of it does not line up. off: share of 24 s blocks with little evidence
+function tabVerdict(al){const m=al.m;if(!m)return {ok:'part',off:1};const s=[...m.bl].sort((a,b)=>a-b),ref=s[Math.floor(s.length*.75)]||0,nb=m.bl.length+m.out,off=nb?(m.bl.filter(v=>v<.25*ref).length+m.out)/nb:1;
+  return {ok:m.e<2||m.z<4||m.bl.length<3?'no':off>.2?'part':'yes',off:+off.toFixed(2)}}
 function tabAlign(T,A){
   const fps=A.fps,oh=A.oh,n=oh.length,env=new Float32Array(n);
   for(let i=0;i<n;i++)env[i]=Math.max(oh[i],i?oh[i-1]*.7:0,i<n-1?oh[i+1]*.7:0);
@@ -1091,7 +1318,12 @@ function tabAlign(T,A){
   const linA=pconf>conf*1.08?{a:best.a+(A.lat||0),s:best.s,conf:pconf,sm:pth,seg:step,lf:1,path:1,av2:1,av3:1,av4:1}:{a:best.a+(A.lat||0),s:best.s,conf,sm,seg,lf:1,av2:1,av3:1,av4:1};
   // second candidate: chroma DTW gives a coarse map that survives tempo-marking quirks and bar-level onset ambiguity,
   // then the same onset Viterbi refines it within +-0.5 s. Pick whichever agrees better on onsets and harmony.
-  try{const dt=chromaDTW(T,A);if(dt){const lin=mkWarp(linA),gs=dt.g,om=dt.off,Ref=t=>t+lerpA(gs,om,t);
+  let dtc=null;
+  const done=al=>{const base=drumPick(T,A,al,mkWarp,pts,val);let r=widePick(T,A,base,mkWarp,pts,dtc,WSC),v=tabVerdict(r);
+    // no good match: a section's tempo may be marked far off, so allow much larger tempo ratios before giving up
+    if(v.ok!=='yes'||v.off>.1){const r2=widePick(T,A,{...base},mkWarp,pts,dtc,WSC2),v2=tabVerdict(r2),rank={no:0,part:1,yes:2};if(rank[v2.ok]>rank[v.ok]||(v2.ok===v.ok&&v2.off<v.off)){r=r2;v=v2}}
+    Object.assign(r,v,{av5:1,av6:1});return r};
+  try{const dt=chromaDTW(T,A);if(dt){dtc=dt;const lin=mkWarp(linA),gs=dt.g,om=dt.off,Ref=t=>t+lerpA(gs,om,t);
     const Dd=[];for(let d=-.5;d<=.5001;d+=.02)Dd.push(d);const em2=[];
     for(let i=0;i<nA;i++){const c=i*step,P=pts.filter(t=>t>=c-step&&t<c+step);const row=new Float32Array(Dd.length);
       if(P.length>=6){let mx=0;for(let j=0;j<Dd.length;j++){let v=0;for(const t of P)v+=val(Ref(t)+Dd[j]);row[j]=v/P.length;if(row[j]>mx)mx=row[j]}if(mx>0)for(let j=0;j<Dd.length;j++)row[j]/=mx}
@@ -1107,8 +1339,8 @@ function tabAlign(T,A){
     const ons=W=>{let v=0;for(const t of pts)v+=val(W(t)-(A.lat||0));return v/pts.length},ch=W=>dt.cs(t=>W(t)-(A.lat||0));
     const oL=ons(lin),oD=ons(dw),cL=ch(lin),cD=ch(dw),sL=Math.log(oL+1e-9)+8*cL,sD=Math.log(oD+1e-9)+8*cD;
     linA.cand={oL:+oL.toFixed(3),oD:+oD.toFixed(3),cL:+cL.toFixed(3),cD:+cD.toFixed(3)};
-    if(sD>sL&&oD>=oL*.97){dtwA.conf=oD/(all[all.length>>1]||1e-9);dtwA.cand=linA.cand;return drumPick(T,A,dtwA,mkWarp,pts,val)}}}catch(e){console.warn('dtw align',e)}
-  return drumPick(T,A,linA,mkWarp,pts,val);
+    if(sD>sL&&oD>=oL*.97){dtwA.conf=oD/(all[all.length>>1]||1e-9);dtwA.cand=linA.cand;return done(dtwA)}}}catch(e){console.warn('dtw align',e)}
+  return done(linA);
 }
 function lerpA(g,v,t){if(t<=g[0])return v[0];const n=g.length;if(t>=g[n-1])return v[n-1];const st=g[1]-g[0],x=(t-g[0])/st,i=Math.floor(x),r=x-i;return v[i]*(1-r)+v[i+1]*r}
 // chroma DTW between tab (pitch classes of sounding notes) and the guitar-band chroma of the audio; open begin and end
@@ -1133,7 +1365,7 @@ function chromaDTW(T,A){
   const g=[],raw=[];let p=0;for(let t=0;t<=tEnd+1;t+=1){const f=t*fs;while(p<ti.length-1&&ti[p+1]<=f)p++;const a=aj[p]/fs+glat;g.push(t);raw.push(a-t)}
   const off=raw.map((_,k)=>{const w=raw.slice(Math.max(0,k-7),k+8).sort((a,b)=>a-b);return w[w.length>>1]});
   const tq=.1,L=Math.floor(tEnd/tq)+1,{X:Xq,ok:okq}=tabC(tq,L);
-  const cs=W=>{let v=0,c=0;for(let i=0;i<L;i++){if(!okq[i])continue;const f=Math.max(0,Math.min(nG-1,Math.round((W(i*tq)-glat)*gf)));let s=0,d=0;for(let k=0;k<12;k++){const y=G.chroma[f*12+k];s+=y*y;d+=Xq[i*12+k]*y}if(s>1e-12)v+=d/Math.sqrt(s);c++}return c?v/c:0};
+  const cs=(W,use)=>{let v=0,c=0;for(let i=0;i<L;i++){if(!okq[i]||(use&&!use(i*tq)))continue;const f=Math.max(0,Math.min(nG-1,Math.round((W(i*tq)-glat)*gf)));let s=0,d=0;for(let k=0;k<12;k++){const y=G.chroma[f*12+k];s+=y*y;d+=Xq[i*12+k]*y}if(s>1e-12)v+=d/Math.sqrt(s);c++}return c?v/c:0};
   return {g,off,cs};
 }
 function mkWarp(al){const {a,s,sm,seg}=al;
@@ -1273,20 +1505,23 @@ const setStatus=(m,p)=>{$('#status').textContent=m;if(p!=null)$('#bar i').style.
 const fmtT=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
 const show=id=>{for(const p of ['#setup','#pause','#results','#calibP','#optP','#nkroP','#keysP'])$(p).hidden=p!==id;{const ho=document.getElementById('hOpts');if(ho)ho.hidden=!id||id==='#optP'}if(id==='#results'||id==='#setup'){const tb=document.getElementById('tbar');if(tb)tb.hidden=true}if(id==='#results'){$('#plNextB').hidden=!(PL&&(S.pl||[])[PL.i+1]);const e=song&&libFind(song.name);if(e){e.plays=(e.plays||0)+1;libSave()}}if(id==='#setup')setTimeout(()=>{try{libRender();onArt()}catch(e){}},0)};
 
+let loadN=0;
 async function loadBuffer(buf,name){
   if(window.MP&&MP.onLoad)MP.onLoad(buf,name);/*MP: keep the original bytes for sharing*/
-  song=null;A=null;chart=null;clearTab();$('#go').disabled=true;$('#sum').hidden=true;
+  const id=++loadN;if(splitRun&&JOB)JOB.cancel=true;song=null;A=null;chart=null;clearTab();srcAsk(false);$('#paths').hidden=$('#play').hidden=true;$('#go').disabled=true;$('#sum').hidden=true;
   try{
     const c=getCtx();
     setStatus('Decoding audio',0);await tick();
     let art=null;try{if(buf instanceof ArrayBuffer)art=id3Art(buf)}catch(e){}
-    const b=buf instanceof AudioBuffer?buf:await c.decodeAudioData(buf);
+    const b=buf instanceof AudioBuffer?buf:await c.decodeAudioData(buf);if(id!==loadN)return;
     song={buffer:b,name,norm:loudNorm(b),art:art?URL.createObjectURL(art):null};if(art)artHues(art).then(h=>{if(song&&song.buffer===b){song.artH=h;onArt()}}).catch(()=>{});onArt();document.__songbuf=b;applyVol();
     const t=performance.now();
-    A=await analyze(b,(p,m)=>setStatus(m,p));
+    let heard=false;const pit=songPitch(b,name,p=>{if(id!==loadN)throw new Error('another song');if(heard)setStatus(`Listening for the notes, ${Math.round(p*100)}%`,p)}).catch(e=>{if(id===loadN)console.warn('pitch detection failed, using the simple detector',e);return null});
+    const an=await analyze(b,(p,m)=>{if(id===loadN)setStatus(m,p)});if(id!==loadN)return;
+    heard=true;an.pit=await Promise.race([pit,new Promise(r=>setTimeout(r,60000,null))]);if(id!==loadN)return;A=an;
     setStatus(`Charted in ${((performance.now()-t)/1000).toFixed(1)} s. Press Start or Space.`,1);
-    restoreTab();aiRestore();splitRestore();rechart();state='ready';
-  }catch(err){console.error(err);setStatus('This file could not be decoded. Try an mp3, wav or ogg.',0);state='idle'}
+    restoreTab();aiRestore();splitRestore();if(!TAB&&(A.split||PL))S.focus='split';rechart();state='ready';
+  }catch(err){if(id!==loadN)return;console.error(err);setStatus('This file could not be decoded. Try an mp3, wav or ogg.',0);state='idle'}
 }
 /* fast repeated single notes become two-key alternation (trills), so rapid runs can be tapped with two fingers */
 function trillify(ch){if(ch.trilled)return;ch.trilled=true;const ns=ch.notes,L=ch.lanes||5,bt=60/((A&&A.bpm)||120),thr=Math.min(.27,Math.max(.2,bt*.55));
@@ -1299,10 +1534,14 @@ function trillify(ch){if(ch.trilled)return;ch.trilled=true;const ns=ch.notes,L=c
   for(let i=1;i<ns.length;i++){const a=ns[i-1],n=ns[i];if(!single(a)||!single(n)||n.lanes[0]!==a.lanes[0]||n.t-a.t>=thr||(a.len&&a.len>n.t-a.t))continue;
     const nx=ns[i+1]&&single(ns[i+1])?ns[i+1].lanes[0]:-1,o=n.ol??n.lanes[0];
     const cand=[o,o+1,o-1,a.lanes[0]+1,a.lanes[0]-1].filter(l=>l>=0&&l<L&&l!==a.lanes[0]);const pick=cand.find(l=>l!==nx)??cand[0];if(pick!=null)n.lanes=[pick]}}
+// a new song waits for the player to pick a tab or the AI split; saved tabs, saved splits and playlists go straight through
+const srcOpen=()=>!!A&&!!song&&!song.src&&!TAB&&!A.split&&!PL;
+function srcAsk(on){$('#srcAsk').hidden=!on;$('#paths').classList.toggle('ask',on)}
 function rechart(){
   if(window.MP&&MP.rechart&&MP.rechart())return;/*MP*/
-  updateControls();if(!A)return;const fo=effFocus();
-  if(fo==='split'&&!A.split){chart=S.inst==='drums'?audioDrumChart(A,S.diff):A.qsplit?reelChart(A.qsplit,S.diff):buildChart(A,S.diff,'guitar');runSplit();if(S.inst!=='drums')quickAuto()}
+  updateControls();if(!A)return;srcAsk(srcOpen());if(srcOpen()){chart=null;$('#sum').hidden=true;$('#play').hidden=true;$('#go').disabled=true;if(!song.tabBusy)setStatus('Pick how to chart this song: load a tab, or use the AI split.',1);return}
+  const fo=effFocus();
+  if(fo==='split'&&!A.split){chart=S.inst==='drums'?audioDrumChart(A,S.diff):A.qsplit?splitChart(S.diff,A.qsplit):buildChart(A,S.diff,'guitar');runSplit();if(S.inst!=='drums')quickAuto()}
   else if(fo==='split')chart=splitChart(S.diff);
   else if(S.inst==='drums')chart=fo==='tab'?tabDrumChart(S.diff):audioDrumChart(A,S.diff);
   else if(fo==='ai'&&!A.ai){chart=buildChart(A,S.diff,'guitar');runAI()}
@@ -1656,7 +1895,7 @@ function toMenu(){$('#tbar').hidden=true;stopSong();if(ctx&&ctx.state==='suspend
 // bandmates (online play): their charts and judgements arrive through window.__kh.band, drawn as small highways right of ours
 const BAND={p:[],onJudge:null};
 // VS CPU: offline opponents on the band highways. Each CPU plays another part when the AI split has one, else the same chart.
-const CPUSK={rookie:{p:.83,sd:.042,nm:'Rookie'},pro:{p:.93,sd:.027,nm:'Pro'},ace:{p:.985,sd:.013,nm:'Ace'}},PARTNM={vocals:'Lead line',melody:'Harmony',bass:'Bass',mix:'Harmony',mh:'Harmony + Melody',drums:'Drums'};
+const CPUSK={rookie:{p:.83,sd:.042,nm:'Rookie'},pro:{p:.93,sd:.027,nm:'Pro'},ace:{p:.985,sd:.013,nm:'Ace'}},PARTNM={vocals:'Vocals',melody:'Guitars',bass:'Bass',mix:'Full mix',mh:'Harmony + Melody',drums:'Drums'};
 function cpuCharts(n){const out=[],dk=chart.diff,sp=chart.focus&&String(chart.focus).startsWith('split')?(A.split||A.qsplit):null,mine=chart.drums?'drums':S.splitPart;
   if(sp&&sp.parts){const cand=[...sp.parts,...(sp.ev&&sp.ev.bass&&sp.ev.bass.length?['bass']:[])].filter((q,i,a)=>q!==mine&&q!=='mh'&&q!=='mb'&&a.indexOf(q)===i);if(!chart.drums&&sp.ev&&sp.ev.drums&&sp.ev.drums.length)cand.splice(1,0,'drums');
     for(const q of cand){if(out.length>=n)break;try{let c;if(q==='drums'){const si=S.inst;S.inst='drums';try{c=splitChart(dk,sp)}finally{S.inst=si}}else{const si=S.inst;S.inst='guitar';try{c=splitChart(dk,sp,q)}finally{S.inst=si}}
@@ -2542,10 +2781,9 @@ function tabOk(){return !!TAB&&(S.inst!=='drums'||!!(TAB.T.drums&&TAB.T.drums.le
 function effFocus(){if(S.focus==='tab')return tabOk()?'tab':'guitar';if(S.inst==='drums'&&(S.focus==='mix'||S.focus==='ai'))return 'guitar';return S.focus}
 function srcLabel(fo){const dr=S.inst==='drums';
   if(fo==='tab'){if(dr){const t=TAB.T.tracks.find(x=>x.kind==='drums');return 'Drums from tab'+(t?': '+t.name:'')}const o=TAB.opts.find(o=>o.id===S.tabPart)||TAB.opts[0];if(o.best&&TAB.reelUse){const u=Object.entries(TAB.reelUse),s=u.reduce((a,[,v])=>a+v,0)||1;return 'Tab highlight reel: '+u.sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${k} ${Math.round(v/s*100)}%`).join(', ')}return 'Guitar from tab: '+o.label}
-  if(fo==='split'){if(splitRun||!A.split)return A.qsplit?'Quick Harmony + Melody chart while the AI split runs':'Guitar chart from the full mix while the AI split runs';const sp=A.split;
-    if(dr)return 'Drums from the AI-split drum stem';const pt=S.splitPart==='bass'&&sp.ev&&sp.ev.bass&&sp.ev.bass.length?'bass':'auto';
-    if(pt==='auto')return 'Harmony + Melody from the AI split: follows the lead line section by section';
-    return SPARTS[pt]+' from the AI-split '+(pt==='bass'?'bass stem':'melodic stems')}
+  if(fo==='split'){const sp=A.split||A.qsplit,pt=dr?'drums':splitHas(sp,S.splitPart)?S.splitPart:'auto';
+    if(splitRun||!A.split)return dr?'Drums from the full mix while the AI split runs':A.qsplit?`Quick ${SPARTS[pt]} chart while the AI split runs`:'Guitar chart from the full mix while the AI split runs';
+    return pt==='auto'?'Auto mix from the AI split: follows the lead line section by section':SPARTS[pt]+' from the AI split, one instrument all song'}
   if(fo==='ai'){const pl=(AIPARTS.find(p=>p.id===S.aiPart)||AIPARTS[0]).label;return aiRun||!A.ai?'Transcribing notes with the AI model…':`${pl} from AI note transcription${song.stemName?' of stem '+song.stemName:''}`}
   return dr?'Drums from audio analysis, approximate. Load a tab for the real drum part.':fo==='mix'?'Full mix from audio analysis':'Guitar from audio analysis'}
 function updateControls(){
@@ -2554,32 +2792,42 @@ function updateControls(){
   $('#focus [data-f=mix]').disabled=dr;$('#focus [data-f=ai]').disabled=dr;$('#focus [data-f=ai]').title=dr?'AI transcription charts pitched parts, not drums':'';$('#aiOpts').hidden=ef!=='ai'||!A;
   document.querySelectorAll('#focus button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===ef));
   $('#pathTab').setAttribute('aria-pressed',S.focus==='tab');$('#pathAI').setAttribute('aria-pressed',S.focus==='split');$('#paths').hidden=!A;$('#play').hidden=!A;
-  {const so=$('#splitOpts'),sel=$('#splitPart');so.hidden=!A;$('#splitPartL').hidden=!A||!A.split;$('#splitM').value=S.splitM||'auto';$('#splitM').disabled=!!splitRun;
-    if(!so.hidden&&A.split){const ps=['auto',...(A.split.ev&&A.split.ev.bass&&A.split.ev.bass.length?['bass']:[]),...(A.split.ev&&A.split.ev.drums&&A.split.ev.drums.length?['drums']:[])];if(sel.dataset.k!==ps.join()){sel.innerHTML='';for(const k of ps){const e=document.createElement('option');e.value=k;e.textContent=SPARTS[k];sel.append(e)}sel.dataset.k=ps.join()}
-      sel.value=dr?'drums':ps.includes(S.splitPart)?S.splitPart:ps[0]}}
+  {const so=$('#splitOpts'),sel=$('#splitPart'),sp=A&&(A.split||A.qsplit);so.hidden=!A;$('#splitPartL').hidden=!sp;$('#splitM').value=S.splitM||'auto';$('#splitM').disabled=!!splitRun;
+    if(sp){const ps=splitPicks(sp);if(!ps.includes('drums'))ps.push('drums');if(sel.dataset.k!==ps.join()){sel.innerHTML='';for(const k of ps){const e=document.createElement('option');e.value=k;e.textContent=k==='auto'?'Auto mix (switches instruments)':SPARTS[k];sel.append(e)}sel.dataset.k=ps.join()}
+      sel.value=dr?'drums':ps.includes(S.splitPart)?S.splitPart:'auto'}}
   $('#tabPart').disabled=dr||ef!=='tab';$('#nudge').disabled=ef!=='tab';
 }
-function clearTab(){TAB=null;$('#tabOpts').hidden=true;$('#tabName').textContent='Load a Guitar Pro file';$('#tabMeta').textContent='Guitar Pro file'}
+function clearTab(){TAB=null;tabHeld=null;$('#tabForce').hidden=true;$('#tabOpts').hidden=true;$('#tabName').textContent='Load a Guitar Pro file';$('#tabMeta').textContent='Guitar Pro file'}
 function setTab(T,al,fname){
   TAB={T,align:{...al,warp:mkWarp(al)},opts:tabParts(T),file:fname};
   if(!TAB.opts.length){clearTab();$('#tabMeta').textContent='No playable tracks found in this tab.';return}
   if(!TAB.opts.some(o=>o.id===S.tabPart))S.tabPart=TAB.opts[0].id;
   const sel=$('#tabPart');sel.innerHTML='';for(const o of TAB.opts){const e=document.createElement('option');e.value=o.id;e.textContent=o.label;sel.append(e)}sel.value=S.tabPart;
   $('#tabOpts').hidden=false;$('#tabName').textContent=fname;
-  $('#tabMeta').textContent=al.conf<1.6?'Synced, weak match: check Tab sync':'Synced to the audio';
+  $('#tabMeta').textContent=al.ok==='no'?'Used anyway: this tab does not match the recording, so expect wrong notes and timing':al.ok==='part'?`Partly synced: about ${Math.round((al.off||0)*100)}% of the song does not line up with this tab`:'Synced to the audio';
   syncOpts();
 }
-function restoreTab(){try{const c=JSON.parse(localStorage.getItem('kh-tab:'+song.name)||'null');if(c&&c.T&&c.al){if((!c.al.av3||(c.al.dtw&&!c.al.av4))&&A){try{c.al=tabAlign(c.T,A);localStorage.setItem('kh-tab:'+song.name,JSON.stringify(c))}catch(e){}}if(!c.al.lf&&A){c.al.a+=A.lat||0;c.al.lf=1;try{localStorage.setItem('kh-tab:'+song.name,JSON.stringify(c))}catch(e){}}setTab(c.T,c.al,c.file);S.focus='tab';if(c.v!==2&&TAB){TAB.stale=true;$('#tabMeta').textContent+=' Saved before drum support: load the tab again to use its drums.'}}}catch(e){}}
+const tabStore=o=>{try{localStorage.setItem('kh-tab:'+song.name,JSON.stringify(o))}catch(e){}};
+function restoreTab(){try{const c=JSON.parse(localStorage.getItem('kh-tab:'+song.name)||'null');if(!c||!c.T||!c.al)return;
+  if(!c.al.av6){c.al=tabAlign(c.T,A);tabStore(c)}
+  if(c.al.ok==='no'&&!c.force){tabReject({T:c.T,al:c.al,file:c.file,v:c.v});return}
+  setTab(c.T,c.al,c.file);if(!TAB)return;S.focus='tab';if(c.v!==2){TAB.stale=true;$('#tabMeta').textContent+=' Saved before drum support: load the tab again to use its drums.'}}catch(e){console.warn('saved tab',e)}}
+// a tab that does not fit the recording is held back; the current chart source stays until the player insists
+let tabHeld=null;
+function tabReject(t){tabHeld=t;$('#tabForce').hidden=false;$('#tabMeta').textContent=`"${t.file}" does not match this recording, so it was not used. Try another version of the tab, or the AI split.`}
+$('#tabForce').addEventListener('click',()=>{const t=tabHeld;if(!t||!song||!A)return;$('#tabForce').hidden=true;tabHeld=null;S.nudge=0;setTab(t.T,t.al,t.file);if(!TAB)return;tabStore({v:t.v||2,T:t.T,al:t.al,file:t.file,force:1});setFocus('tab')});
 async function loadTab(f){
-  const meta=$('#tabMeta');if(!f||!song)return;
-  try{meta.textContent='Loading the tab reader';const at=await loadAT();
-    meta.textContent='Reading the tab';await tick();const T=tabExtract(at,new Uint8Array(await f.arrayBuffer()));
-    const AA=A.oh?A:(A.full||(A.full=await analyze(song.buffer,p=>{meta.textContent=`Analyzing audio for alignment, ${Math.round(p*100)}%`},true)));
-    meta.textContent='Aligning the tab to the audio';await tick();
-    const al=tabAlign(T,AA);S.nudge=0;setTab(T,al,f.name);
-    try{localStorage.setItem('kh-tab:'+song.name,JSON.stringify({v:2,T,al,file:f.name}))}catch(e){}
-    setFocus('tab');
-  }catch(e){console.error(e);meta.textContent='This tab could not be read. '+(e.message||'')}
+  const meta=$('#tabMeta'),sNow=song;if(!f)return;if(!sNow||!A||sNow.tabBusy)return;
+  const AA=A,gone=()=>song!==sNow;sNow.tabBusy=true;$('#tabForce').hidden=true;tabHeld=null;
+  try{meta.textContent='Loading the tab reader';const at=await loadAT(),by=new Uint8Array(await f.arrayBuffer());if(gone())return;
+    meta.textContent='Reading the tab';await tick();const T=tabExtract(at,by);
+    meta.textContent='Matching the tab to the audio, a few seconds';await tick();await tick();if(gone())return;
+    const al=tabAlign(T,AA);
+    if(al.ok==='no'){tabReject({T,al,file:f.name});return}
+    S.nudge=0;setTab(T,al,f.name);if(!TAB)return;
+    tabStore({v:2,T,al,file:f.name});sNow.tabBusy=false;setFocus('tab');if(!splitRun)setStatus('Charted from the tab. Press Start or Space.',1);
+  }catch(e){console.error(e);if(!gone())meta.textContent='This tab could not be read. '+(e.message||'')}
+  finally{sNow.tabBusy=false}
 }
 $('#tabFile').addEventListener('change',()=>{loadTab($('#tabFile').files[0]);$('#tabFile').value=''});
 {const sel=$('#aiPart');for(const o of AIPARTS){const e=document.createElement('option');e.value=o.id;e.textContent=o.label;sel.append(e)}sel.value=S.aiPart;
@@ -2588,14 +2836,15 @@ $('#stemFile').addEventListener('change',async()=>{const f=$('#stemFile').files[
   try{setStatus('Decoding stem',0);const b=await getCtx().decodeAudioData(await f.arrayBuffer());if(Math.abs(b.duration-song.buffer.duration)>2)setStatus('Stem length differs from the song by more than 2 s; charting anyway.',0);
     song.stem=b;song.stemName=f.name.replace(/\.[^.]+$/,'');$('#stemName').textContent=f.name;A.ai=null;aiRestore();S.focus='ai';save();rechart()}catch(e){setStatus('This stem could not be decoded.',0)}});
 $('#splitM').addEventListener('change',()=>{S.splitM=$('#splitM').value;save();if(A&&!splitRun){A.split=null;splitRestore();rechart()}});
-$('#splitPart').addEventListener('change',()=>{const v=$('#splitPart').value;if(v==='drums'){if(S.inst!=='drums'){setInst('drums');return}}else{S.splitPart=v;save();if(S.inst==='drums'){setInst('guitar');return}}rechart()});
+$('#splitPart').addEventListener('change',()=>{const v=$('#splitPart').value;if(v==='drums'){if(S.inst!=='drums'){setInst('drums',true);return}}else{S.splitPart=v;save();if(S.inst==='drums'){setInst('guitar',true);return}}rechart()});
+$('#splitGo').addEventListener('click',()=>setFocus('split'));
 $('#tabPart').addEventListener('change',()=>{S.tabPart=$('#tabPart').value;save();rechart()});
 const ndg=$('#nudge');ndg.addEventListener('input',()=>{S.nudge=+ndg.value;save();syncOpts();rechart()});
 const instBtns=[...document.querySelectorAll('#inst button')];
-const setInst=v=>{S.inst=v;save();instBtns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.i===v));$('#focus [data-f=guitar]').textContent=v==='drums'?'Drums (audio)':'Guitar (audio)';if(TAB&&(v!=='drums'||(TAB.T.drums&&TAB.T.drums.length)))S.focus='tab';setMode(S.mode);rechart()};
+const setInst=(v,keep)=>{S.inst=v;save();instBtns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.i===v));$('#focus [data-f=guitar]').textContent=v==='drums'?'Drums (audio)':'Guitar (audio)';if(!keep&&TAB&&(v!=='drums'||(TAB.T.drums&&TAB.T.drums.length)))S.focus='tab';setMode(S.mode);rechart()};
 instBtns.forEach(b=>b.addEventListener('click',()=>setInst(b.dataset.i)));
 const focBtns=[...document.querySelectorAll('#focus button')];
-const setFocus=f=>{S.focus=f;save();if(f==='tab'&&splitRun&&JOB)JOB.cancel=true;rechart()};
+const setFocus=f=>{S.focus=f;if(song&&(f!=='tab'||TAB))song.src=f;save();if(f==='tab'&&splitRun&&JOB)JOB.cancel=true;rechart()};
 for(const el of document.querySelectorAll('.path'))el.addEventListener('click',e=>{if(e.target.closest('select,input,label,button,output'))return;if(el.dataset.f==='tab'&&!TAB){$('#tabFile').click();return}setFocus(el.dataset.f)});
 for(const el of document.querySelectorAll('.path'))el.addEventListener('keydown',e=>{if(e.target===el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopPropagation();el.click()}});
 let optFrom='#setup';function optClose(){show(optFrom);if(optFrom==='#setup'&&typeof updateControls==='function')updateControls()}

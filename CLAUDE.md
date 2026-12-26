@@ -13,9 +13,11 @@ Browser rhythm game: keyboard fret lanes, auto-charting from an mp3 (DSP + in-br
 | 00-core | `$`, LANES, DIFF, constants, loudness normalisation |
 | 10-dsp | colour helpers, FFT, HPSS guitar layer, onsets, tempo, beat tracking |
 | 20-charting | chart building, one-part-reduced-per-difficulty, open notes |
+| 25-pitch | `songPitch`: Basic Pitch note strengths of the whole mix in CPU workers at load (`A.pit`, kept in IndexedDB; model/pitch.json is the ONNX file). All audio guitar charts take starts (`pitPeaks`) and pitches (`pitched`) from it; no split needed |
 | 30-transcribe | Basic Pitch AI note transcription (bp.js, model/) |
 | 31-stems | SCNet AI stem split (sep.js, sep/), quick DSP split, workers, IndexedDB stems, YIN, vocal/stem events |
 | 32-split-charts | flow grid, `easyFrom`, `splitChart`, `reelChart` (auto part), `quickAuto` |
+| 33-patterns | `patternize`: last step for charts made from audio. Groups bars that sound alike and gives them one rhythm, contour and chord set (never tabs or drums) |
 | 40-tab | Guitar Pro import (alphaTab), `tabAlign` (linear, path, chroma DTW, `drumPick`), tab highlight reel |
 | 45-drums | drum charts, demo track stub |
 | 50-state | settings `S`, state, `trillify`, drum piece drawing |
