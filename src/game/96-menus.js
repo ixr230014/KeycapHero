@@ -9,17 +9,19 @@
 /* latency calibration: tap along to clicks, median offset becomes the latency setting */
 let CAL=null;
 function calStop(){if(CAL&&CAL.oscs)for(const o of CAL.oscs)try{o.stop()}catch(e){}CAL=null;$('#cGo').disabled=false;$('#cCancel').hidden=true;$('#cBeat').classList.remove('on')}
-function calStart(){calStop();const c=getCtx();c.resume();const bp=.6,t0=c.currentTime+.8,n=16,clicks=[],oscs=[];
+function calStart(){calStop();$('#cOk').hidden=true;const c=getCtx();c.resume();const bp=.6,t0=c.currentTime+.8,n=16,clicks=[],oscs=[];
   for(let i=0;i<n;i++){const t=t0+i*bp,o=c.createOscillator(),g=c.createGain();o.frequency.value=i%4===0?1760:1320;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.5,t+.002);g.gain.exponentialRampToValueAtTime(.001,t+.06);o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+.08);clicks.push(t);oscs.push(o)}
   CAL={clicks,taps:[],end:t0+n*bp+.3,oscs};$('#cMsg').textContent='Tap on every click.';$('#cGo').disabled=true;$('#cCancel').hidden=false;
   const tick2=()=>{if(!CAL)return;const now=audioClock();const on=CAL.clicks.some(t=>now>=t&&now<t+.09);$('#cBeat').classList.toggle('on',on);
     if(now<CAL.end)requestAnimationFrame(tick2);else calEnd()};requestAnimationFrame(tick2)}
 function calTap(ts){if(!CAL)return;const t=audioClock(ts);let b=null;for(const c of CAL.clicks.slice(4))if(!b||Math.abs(c-t)<Math.abs(b-t))b=c;if(b!=null&&Math.abs(t-b)<.25)CAL.taps.push(t-b)}
 function calEnd(){const d=CAL.taps.sort((a,b)=>a-b);CAL=null;$('#cGo').disabled=false;$('#cCancel').hidden=true;$('#cBeat').classList.remove('on');
-  if(d.length<8){$('#cMsg').textContent=`Only ${d.length} taps landed near the clicks. Try again and tap every click.`;return}
+  $('#cGo').textContent='Try again';
+  if(d.length<8){$('#cOk').hidden=true;$('#cMsg').textContent=`Only ${d.length} taps landed near the clicks, so nothing was changed. Press Try again and tap every click.`;return}
   const med=d[d.length>>1]*1000,spread=(d[Math.floor(d.length*.8)]-d[Math.floor(d.length*.2)])*1000;S.lat=Math.max(-150,Math.min(300,Math.round(med/5)*5));S.calDone=1;save();syncOpts();
-  $('#cMsg').textContent=`Your taps land ${med>=0?'+':''}${Math.round(med)} ms from the click (spread ${Math.round(spread)} ms). Offset set to ${S.lat} ms.`}
-$('#calib').addEventListener('click',()=>{if(state==='play')return;calStop();state=state==='idle'||state==='ready'?state:state;show('#calibP');$('#cMsg').textContent='Press any fret key on every click. 16 clicks; the first 4 are a count-in.'});
+  $('#cOk').innerHTML=`<b>Calibration complete.</b> Audio offset set to <b>${S.lat>0?'+':''}${S.lat} ms</b> and applied automatically.`;$('#cOk').hidden=false;
+  $('#cMsg').textContent=`Your taps landed ${med>=0?'+':''}${Math.round(med)} ms from the click (spread ${Math.round(spread)} ms${spread>60?', fairly loose, so another run may read better':''}). Press Continue to play, or Try again for a new reading.`}
+$('#calib').addEventListener('click',()=>{if(state==='play')return;calStop();state=state==='idle'||state==='ready'?state:state;show('#calibP');$('#cMsg').textContent='Press any fret key on every click. 16 clicks; the first 4 are a count-in.';$('#cOk').hidden=true;$('#cGo').textContent='Start'});
 $('#cGo').addEventListener('click',calStart);
 // fret layouts: one row is easy to read but cheap membrane keyboards often drop keys when a whole row is held
 const LAYOUTS={asdfgh:'ASDFGH',awdfty:'AWDFTY',sdfjkl:'SDFJKL'},LCV=['--a','--s','--d','--f','--g','--h'];
@@ -50,12 +52,18 @@ addEventListener('keydown',e=>{if($('#keysP').hidden)return;
   const cs=layoutCodes().slice(),dup=cs.indexOf(e.code);if(dup>=0&&dup!==KP.sel)[cs[dup],cs[KP.sel]]=[cs[KP.sel],cs[dup]];else cs[KP.sel]=e.code;
   S.keys=cs;S.layout='custom';save();applyLayout();KP.sel=-1;keysDraw()},true);
 const NK={held:new Set(),max:0};
-function nkDraw(){$('#nkRows').innerHTML=Object.entries(LAYOUTS).map(([id,s])=>{const on=[...s].filter(c=>NK.held.has('Key'+c)).length;
-  return `<div class="nk${on===6?' full':''}"><span>${s.split('').join(' ')}${on?' · '+on+'/6':''}</span>${[...s].map(c=>`<kbd class="${NK.held.has('Key'+c)?'on':''}">${c}</kbd>`).join('')}</div>`}).join('');
+/* the whole keyboard; your six fret keys are outlined in their lane colours */
+const NKROWS=[['Backquote',...'1234567890'.split('').map(d=>'Digit'+d),'Minus','Equal','Backspace'],['Tab',...'QWERTYUIOP'.split('').map(c=>'Key'+c),'BracketLeft','BracketRight','Backslash'],
+  ['CapsLock',...'ASDFGHJKL'.split('').map(c=>'Key'+c),'Semicolon','Quote','Enter'],['ShiftLeft',...'ZXCVBNM'.split('').map(c=>'Key'+c),'Comma','Period','Slash','ShiftRight'],
+  ['ControlLeft','AltLeft','Space','AltRight','ControlRight','ArrowLeft','ArrowUp','ArrowDown','ArrowRight']];
+const NKL={Backspace:'Bksp',Tab:'Tab',CapsLock:'Caps',Enter:'Enter',ShiftLeft:'Shift',ShiftRight:'Shift',ControlLeft:'Ctrl',ControlRight:'Ctrl',AltLeft:'Alt',AltRight:'Alt',Space:'Space',ArrowLeft:'←',ArrowUp:'↑',ArrowDown:'↓',ArrowRight:'→'};
+function nkDraw(){const fk=layoutCodes(),on=fk.filter(c=>NK.held.has(c)).length;
+  $('#nkFret').innerHTML=`Your fret keys: ${fk.map((c,i)=>`<kbd style="--c:var(${LCV[i]})" class="${NK.held.has(c)?'on':''}">${keyLbl(c)}</kbd>`).join('')} <b class="${on===6?'ok':''}">${on}/6 held</b>`;
+  $('#nkRows').innerHTML=NKROWS.map(r=>`<div class="nk">${r.map(c=>{const li=fk.indexOf(c);return `<kbd class="${NK.held.has(c)?'on':''}${li>=0?' fret':''}${c==='Space'?' sp':''}" ${li>=0?`style="--fc:var(${LCV[li]})"`:''}>${NKL[c]||keyLbl(c)}</kbd>`}).join('')}</div>`).join('');
   $('#nkNow').textContent=NK.held.size;$('#nkMax').textContent=NK.max}
 $('#nkro').addEventListener('click',()=>{NK.held.clear();NK.max=0;show('#nkroP');nkDraw()});
 $('#nkBack').addEventListener('click',()=>{NK.held.clear();show('#optP')});$('#nkReset').addEventListener('click',()=>{NK.held.clear();NK.max=0;nkDraw()});
-addEventListener('keydown',e=>{if($('#nkroP').hidden||!/^Key[A-Z]$/.test(e.code))return;e.preventDefault();e.stopImmediatePropagation();NK.held.add(e.code);NK.max=Math.max(NK.max,NK.held.size);nkDraw()},true);
+addEventListener('keydown',e=>{if($('#nkroP').hidden||e.code==='Escape'||/^(Meta|OS)/.test(e.code))return;e.preventDefault();e.stopImmediatePropagation();NK.held.add(e.code);NK.max=Math.max(NK.max,NK.held.size);nkDraw()},true);
 addEventListener('keyup',e=>{if($('#nkroP').hidden)return;NK.held.delete(e.code);nkDraw()},true);
 addEventListener('blur',()=>{NK.held.clear();if(!$('#nkroP').hidden)nkDraw()});
 
@@ -76,7 +84,7 @@ let CALAUTO=false;
 const calFresh=()=>!(S.calDone||S.calSeen||S.lat||Object.keys(S.best||{}).length);
 function firstRun(){if(state==='play')return;if(!S.keysAsked&&calFresh())keysOpen(true);else firstRunCal()}
 function firstRunCal(){if(state==='play'||!calFresh()){show('#setup');return}S.calSeen=1;save();CALAUTO=true;show('#calibP');
-  $('#cMsg').textContent='First launch: calibrate input latency. Press Start, then tap any fret key on every click (16 clicks, the first 4 are a count-in). Back skips; Options has it later.'}
+  $('#cMsg').textContent='First launch: calibrate input latency. Press Start, then tap any fret key on every click (16 clicks, the first 4 are a count-in). Continue skips; Options has it later.';$('#cOk').hidden=true;$('#cGo').textContent='Start'}
 const boot=d=>{if(d&&d.S)Object.assign(S,d.S);applyLayout();diffBtns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.d===S.diff));setMode(S.mode==='tap'?'tap':'strum');setInst(S.inst==='drums'?'drums':'guitar');updateControls();syncOpts();requestAnimationFrame(loop);firstRun()};
 window.claude?.hot?.snapshot?.(()=>({S}));
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});

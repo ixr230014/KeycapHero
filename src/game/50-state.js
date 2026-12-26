@@ -28,7 +28,18 @@ async function loadBuffer(buf,name){
   }catch(err){if(id!==loadN)return;console.error(err);setStatus('This file could not be decoded. Try an mp3, wav or ogg.',0);state='idle'}
 }
 /* fast repeated single notes become two-key alternation (trills), so rapid runs can be tapped with two fingers */
-function trillify(ch){if(ch.trilled)return;ch.trilled=true;const ns=ch.notes,L=ch.lanes||5,bt=60/((A&&A.bpm)||120),thr=Math.min(.27,Math.max(.2,bt*.55));
+/* no extremely rapid consecutive hits on any chart: notes closer than the difficulty's floor fold into a chord (near-simultaneous)
+   or drop (the busier, longer note wins). Runs before the alternation passes, and on drum charts too */
+const GAPF={easy:.22,medium:.15,hard:.11,expert:.085};
+function minGap(ch){if(!ch||!ch.notes||ch.gapped)return ch;ch.gapped=true;const g=GAPF[ch.diff]||GAPF.expert,out=[];
+  if(ch.drums){let gt=-9;const gl=new Set(); // drum notes are one piece each; pieces struck together stay together
+    for(const n of ch.notes){const l=n.lanes[0];if(Math.abs(n.t-gt)<.03){if(!gl.has(l)){gl.add(l);out.push(n)}continue}if(n.t-gt>=g){gt=n.t;gl.clear();gl.add(l);out.push(n)}}
+    ch.notes=out;return ch}
+  for(const n of ch.notes){const k=out[out.length-1];if(!k||n.t-k.t>=g){if(k&&k.len&&k.t+k.len>n.t-.02)k.len=Math.max(0,n.t-.02-k.t);out.push(n);continue}
+    if(n.t-k.t<.03){const ls=[...new Set([...k.lanes,...n.lanes])].sort((a,b)=>a-b);if(ls.length<=3){k.lanes=ls;k.len=Math.max(k.len||0,n.len||0);continue}}
+    if(n.lanes.length>k.lanes.length||(n.lanes.length===k.lanes.length&&(n.len||0)>(k.len||0)+.05))out[out.length-1]=n}
+  ch.notes=out;return ch}
+function trillify(ch){if(ch.trilled)return;ch.trilled=true;minGap(ch);const ns=ch.notes,L=ch.lanes||5,bt=60/((A&&A.bpm)||120),thr=Math.min(.27,Math.max(.2,bt*.55));
   const single=n=>n.lanes.length===1,adjOf=l=>l+1<L?l+1:l-1;
   for(const n of ns)if(single(n))n.ol=n.lanes[0];
   // pass 1: repeated notes alternate with a neighbour; a run keeps its phase across small timing wobbles
@@ -49,7 +60,7 @@ function rechart(){
   else if(S.inst==='drums')chart=fo==='tab'?tabDrumChart(S.diff):audioDrumChart(A,S.diff);
   else if(fo==='ai'&&!A.ai){chart=buildChart(A,S.diff,'guitar');runAI()}
   else chart=fo==='tab'?tabChart(S.diff):fo==='ai'?aiChart(S.diff):buildChart(A,S.diff,fo);$('#tabBox').hidden=false;
-  if(chart&&!chart.drums)trillify(chart);
+  if(chart){if(chart.drums)minGap(chart);else trillify(chart)}
   $('#sum').hidden=false;$('#sName').textContent=song.name;$('#sSrc').textContent=srcLabel(fo);
   $('#sBpm').textContent=Math.round(A.bpm);$('#sNotes').textContent=chart.notes.length;
   $('#sLen').textContent=fmtT(A.dur);$('#sNps').textContent=(chart.notes.length/A.dur).toFixed(1);try{libNote()}catch(e){}

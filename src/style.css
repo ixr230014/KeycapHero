@@ -147,6 +147,10 @@ kbd[hidden]{display:none}
 #nkRows kbd{--c:#2a3138;color:#e8edf2;transition:none}
 #nkRows kbd.on{--c:#7ff6ff;color:#0b0d10}
 #nkRows .nk.full span{color:#7ff6ff}
+#nkRows .nk{gap:4px;margin:4px 0;flex-wrap:nowrap}#nkRows kbd{min-width:30px;padding:0 4px;font-size:12px;text-align:center}#nkRows kbd.sp{min-width:180px}
+#nkRows kbd.fret{box-shadow:0 0 0 2px var(--fc)}#nkRows kbd.fret.on{--c:var(--fc)}
+.nkFret{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0 4px;font-size:14px}.nkFret kbd{transition:none}.nkFret kbd:not(.on){--c:#2a3138!important}.nkFret b{margin-left:6px;color:var(--mute)}.nkFret b.ok{color:#7ff6ff}
+.cOk{background:#16302a;border:1px solid #2f6b57;color:#d8fbe9;border-radius:10px;padding:10px 12px;margin:6px 0 10px;font-size:15px}.cOk b{color:#fff}
 
 kbd.sp{min-width:150px;--c:#e9dfd4;font-weight:500;font-size:14px}
 .hint{font-size:14px;color:var(--mute);margin:4px 0 14px}

@@ -209,7 +209,7 @@ function chartFor(id,dk){
     if(fo==='split'){if(!K.A.split){if(K.A.qsplit&&K.reelChart&&K.S.splitPart==='auto'&&K.S.inst!=='drums')ch=K.reelChart(K.A.qsplit,dk);else throw new Error('Split not ready')}else ch=K.splitChart(dk)}
     else if(K.S.inst==='drums')ch=fo==='tab'?K.tabDrumChart(dk):K.audioDrumChart(K.A,dk);
     else ch=fo==='tab'?K.tabChart(dk):K.buildChart(K.A,dk,fo);
-    if(K.trillify&&!ch.drums)K.trillify(ch);
+    if(ch.drums){if(K.minGap)K.minGap(ch)}else if(K.trillify)K.trillify(ch);
     ch=JSON.parse(JSON.stringify(ch));ch.part=d.id;ch.partLabel=d.label;return ch}
   finally{Object.assign(K.S,keep)}
 }
@@ -302,7 +302,7 @@ async function hostStart(){
   if(!MP.host)return;const L=lobby.get();if(!L?.song){msg('Share a song first.');return}
   if(!allReady()){msg('Waiting for everyone to be ready.');return}
   try{MP.myChart=chartFor(me.get().part,me.get().diff)}catch(e){msg('Could not chart your part: '+e.message);return}
-  MP.res={};const order=Object.keys(players()).sort((a,b)=>a===MP.selfUser?-1:b===MP.selfUser?1:a<b?-1:1);
+  MP.res={};const ps0=players(),order=Object.keys(ps0).filter(u=>u===MP.selfUser||['ready','done','host','playing'].includes(ps0[u]?.status)).sort((a,b)=>a===MP.selfUser?-1:b===MP.selfUser?1:a<b?-1:1);
   await lobby.set({...L,phase:'play',startAt:now()+4000,mode:L.mode||'band',order,phr:L.mode==='trade'?phrases():null,rs:(L.rs||0),pz:null,rz:null});onLobby(lobby.get());
 }
 function onLobby(L){
@@ -331,8 +331,16 @@ MP.gate=at=>{
   if(!MP.active)return false;
   if(typeof at==='number')return false;            // our own synced start
   if(MP.inSong)return true;                        // no restarts mid band song
-  openLobby();toast(MP.host?'Start band songs from the lobby.':'The host starts the song.');return true;
+  if(MP.host)confirmSong();else{openLobby();toast('The host picks the song and starts it.')}return true;
 };
+/* in a room the song menu's Start button reads "Confirm song": it shares the picked song with the band and returns to the lobby */
+async function confirmSong(){const L=lobby?.get();openLobby();
+  if(!K.song||!K.A){msg('Load a song first.');return}
+  if(L?.song&&L.song.name===K.song.name){toast('Song confirmed. Press Start in the lobby when everyone is ready.');return}
+  toast('Song confirmed. Sending it to the band…');await shareSong()}
+const GOL={};function goLabel(){for(const [id,t] of [['#go','Confirm song'],['#pracB',''],['#demoB','']]){const b=$(id);if(!b)continue;if(!(id in GOL))GOL[id]={t:b.textContent,d:b.style.display};
+  if(MP.active){if(t)b.textContent=MP.host?t:'Back to band lobby';else b.style.display='none';if(!MP.host&&id==='#go')b.disabled=false}else{b.textContent=GOL[id].t;b.style.display=GOL[id].d}}}
+setInterval(goLabel,500);
 MP.rechart=()=>{
   if(!MP.guest)return false;
   if(MP.myChart)K.chart=MP.myChart;
@@ -453,7 +461,7 @@ function restartLocal(){MP.rsSeen=lobby.get()?.rs;bandFlush();bandClear();modeSt
 
 /* ---------- co-op trade-off: 4-bar phrases rotate between players ---------- */
 function phrases(){const b=K.A&&K.A.beats||[],out=[];if(b.length>20){for(let i=0;i<b.length;i+=16)out.push(+b[i].toFixed(3))}else{for(let t=0;t<(K.A?.dur||300);t+=8)out.push(t)}return out}
-function phraseOf(L,t){const ph=L.phr||[0];let lo=0,hi=ph.length-1;if(t<ph[0])return 0;while(lo<hi){const m=(lo+hi+1)>>1;if(ph[m]<=t)lo=m;else hi=m-1}return lo}
+function phraseOf(L,t){const ph=L.phr&&L.phr.length?L.phr:[0];let lo=0,hi=ph.length-1;if(t<ph[0])return 0;while(lo<hi){const m=(lo+hi+1)>>1;if(ph[m]<=t)lo=m;else hi=m-1}return lo}
 function ownerOf(L,t){const o=L.order||[];return o.length?o[phraseOf(L,t)%o.length]:MP.selfUser}
 function tradeChart(ch,L){if(!(L.order||[]).includes(MP.selfUser))return ch;const c={...ch,notes:ch.notes.filter(n=>ownerOf(L,n.t)===MP.selfUser)};return c}
 /* ---------- battle: attacks ---------- */
