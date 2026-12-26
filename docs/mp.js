@@ -47,6 +47,7 @@ const css=`
 #mpLive .me .n{color:var(--d)}#mpLive .out{opacity:.5}
 #mpToast{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);background:rgba(10,12,14,.9);border:1px solid #2a3138;border-radius:8px;padding:8px 14px;font-size:14px;z-index:6}
 #mpToast[hidden]{display:none}
+#mpInc{margin:10px 0;padding:10px 12px;border:1px solid #2f6b57;background:#16302a;border-radius:10px;font-size:14px}#mpInc[hidden]{display:none}
 #mpVote{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:rgba(10,12,14,.92);border:1px solid #3b4652;border-radius:10px;padding:8px 14px;font-size:14px;z-index:7;text-align:center;min-width:260px}
 #mpVote[hidden],#mpEsc[hidden]{display:none}#mpVote b{color:var(--d)}#mpVote .k{font:12px 'Share Tech Mono',monospace;color:#9aa4ae}
 #mpEsc{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(6,8,10,.55);z-index:8}
@@ -80,6 +81,7 @@ stage.insertAdjacentHTML('beforeend',`
   <div id="mpOn" hidden>
     <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap"><div><div class="note">Room code</div><div class="code" id="mpCode"></div></div><button id="mpCopy">Copy code</button></div>
     <div class="note" id="mpSong" style="margin-top:10px"></div>
+    <div id="mpInc" class="inc" hidden></div>
     <div class="pl" id="mpList"></div>
     <div class="grid2"><label class="note">Your part<select id="mpPart"></select></label><label class="note">Difficulty<select id="mpDiff">${DIFFS.map(d=>`<option value="${d}">${d[0].toUpperCase()+d.slice(1)}</option>`).join('')}</select></label></div>
     <div class="grid2"><label class="note">Mode<select id="mpMode"><option value="band">Band: everyone plays the whole song</option><option value="trade">Co-op trade-off: take turns by phrase</option><option value="battle">Battle: highest score wins, send attacks</option></select></label><div class="note" id="mpModeN" style="align-self:end"></div></div>
@@ -138,7 +140,7 @@ async function connect(code,asHost,relays){
   const init={name:myName(),part:'',diff:K.S.diff||'medium',status:asHost?'host':'joined',host:asHost};
   me=room.makeUserState('p',init);await me.set(init);
   lobby=room.makeState('lobby',null);
-  acts.song=room.makeAction('song');
+  acts.song=room.makeAction('song');acts.sinfo=room.makeAction('sinfo');acts.sacc=room.makeAction('sacc');acts.schk=room.makeAction('schk');
   acts.chart=room.makeAction('chart',{kind:'request'});
   acts.clk=room.makeAction('clk',{kind:'request'});
   acts.live=room.makeAction('live');
@@ -158,6 +160,10 @@ async function connect(code,asHost,relays){
   acts.song.onReceive(({byteLength})=>byteLength<=MAXB);
   acts.song.onReceiveProgress((p,{metadata})=>{if(!MP.host){if(me?.get()?.status!=='loading')setMe({status:'loading'});msg(`Receiving ${metadata?.name||'song'} ${Math.round(p*100)}%`)}});
   acts.song.onMessage((bytes,{metadata})=>{if(!MP.host)guestSong(bytes,metadata||{})});
+  acts.sinfo.onMessage((d,{userId})=>{if(!MP.host)incOffer(d,userId)});
+  acts.sacc.onMessage((d,{userId})=>{if(MP.host&&d&&MP.outRaw&&d.round===MP.outRaw.round)txRun(userId,d.from|0)});
+  acts.schk.onReceive(({byteLength})=>byteLength<=CHUNK*2);
+  acts.schk.onMessage((buf,{metadata})=>{if(!MP.host)incChunk(buf,metadata||{})});
   room.onUserJoin(({userId})=>{render();if(MP.host&&lobby.get()?.song){setTimeout(()=>sendSongTo(userId),300)}});
   room.onUserLeave(({userId})=>{delete MP.live[userId];render();drawLive();BAND()&&MP.hw[userId]&&BAND().stat(userId,{gone:true});
     const L=lobby.get();if(!MP.host&&L&&L.hostUser===userId){toast('The host left the band.',4000);leave(true)}});
@@ -169,7 +175,7 @@ async function leave(silent){
   if(leaving)return;leaving=true;
   if(MP.inSong){K.stopSong();MP.inSong=false;$('#pause').hidden=true}
   if(K.G){K.G=null;K.state='ready'} // the frame loop must not draw a song whose chart is gone
-  bandClear();modeStop();MP.votes={};$('#mpVote').hidden=true;$('#mpEsc').hidden=true;
+  bandClear();modeStop();MP.inc=null;quiet(false);for(const k in TX)delete TX[k];MP.votes={};$('#mpVote').hidden=true;$('#mpEsc').hidden=true;
   try{await room?.leave()}catch(e){}
   if(MP.offline&&APPB)APPB.stopBots().catch(()=>{});MP.offline=false;
   room=null;me=null;lobby=null;acts={};Object.assign(MP,{room:null,active:false,host:false,guest:false,inSong:false,myChart:null,live:{},res:{},code:''});
@@ -274,16 +280,43 @@ async function shareSong(){
   const to=Object.keys(players()).filter(u=>u!==MP.selfUser),ok=await Promise.all(to.map(sendSongTo));
   if(MP.active&&MP.round===round&&ok.every(Boolean))msg(to.length?'Song sent. Start when everyone is ready.':'Song shared. Friends get it when they join.');
 }
+/* ---------- song transfer: offer -> friend accepts -> pieces of 256 KB; a stall resumes from the first missing piece ---------- */
+const CHUNK=256*1024,TX={};
+const whoU=u=>players()[u]?.name||'a player';
 async function sendSongTo(uid){
   const L=lobby.get(),name=K.song?.name;if(!L?.song||name!==L.song.name)return false;const raw=await songPack();if(!raw||!MP.active)return false;
-  /* a busy or briefly stalled receiver makes the data channel stop draining (Trystero gives up after 10 s): retry a few times before giving up */
-  const who=()=>players()[uid]?.name||'a player';
-  for(let k=1;k<=4;k++){if(!MP.active||!players()[uid]||lobby.get()?.round!==L.round)return false;
-    try{await acts.song.send(raw.slice(0),{target:uid,metadata:{name,round:L.round}});if(k>1)msg('Song sent to '+who()+'.');return true}
-    catch(e){console.warn('[mp] send failed',k,e);if(k===4){msg(`Sending the song to ${who()} failed 4 times (${e.message}). Their connection or computer may be too busy: ask them to keep the game tab in front, then press Re-share.`);return false}
-      msg(`Sending the song to ${who()} stalled (try ${k} of 4). Retrying…`);await new Promise(r=>setTimeout(r,1500*k))}}
-  return false
-}
+  MP.outRaw={round:L.round,raw,name};
+  try{await acts.sinfo.send({round:L.round,name,size:raw.byteLength,n:Math.ceil(raw.byteLength/CHUNK)},{target:uid})}catch(e){console.warn('[mp] offer failed',e);return false}
+  msg(`Waiting for ${whoU(uid)} to accept the song…`);return true}
+async function txRun(uid,from){
+  const O=MP.outRaw;if(!O)return;const tok={};TX[uid]=tok;const n=Math.ceil(O.raw.byteLength/CHUNK);let i=Math.max(0,from|0),fails=0,lastPct=-1;
+  while(i<n){if(TX[uid]!==tok||!MP.active||!players()[uid]||lobby.get()?.round!==O.round)return;
+    try{await acts.schk.send(O.raw.slice(i*CHUNK,Math.min(O.raw.byteLength,(i+1)*CHUNK)),{target:uid,metadata:{round:O.round,i,n}});i++;fails=0;
+      const pc=Math.floor(i/n*10)*10;if(pc!==lastPct){lastPct=pc;msg(`Sending the song to ${whoU(uid)}: ${pc}%`)}}
+    catch(e){fails++;console.warn('[mp] piece',i,'failed',fails,e);
+      if(fails>8){msg(`Sending the song to ${whoU(uid)} keeps stalling (${e.message}). Their connection or computer may be too busy; press Re-share to try again.`);return}
+      msg(`Sending to ${whoU(uid)} stalled at ${Math.round(i/n*100)}%. Resuming…`);await new Promise(r=>setTimeout(r,1000*Math.min(fails,4)))}}
+  if(TX[uid]===tok){delete TX[uid];msg(`Song sent to ${whoU(uid)}.`)}}
+/* friend side: accept card, quiet mode while pieces arrive, watchdog asks the host to resume from the first missing piece */
+function incOffer(d,from){if(!d||d.round===songRound||!(d.n>0)||d.size>MAXB)return;MP.inc={...d,from,got:new Array(d.n),cnt:0,acc:false,t:now()};
+  if(K.state!=='play')openLobby();toast('Incoming song from the host: accept it in the band lobby.',4000);incDraw();if(BOT)setTimeout(incAccept,300)}
+function incAccept(){const I=MP.inc;if(!I||I.acc)return;I.acc=true;I.t=now();quiet(true);setMe({status:'loading'});
+  acts.sacc.send({round:I.round,from:0},{target:lobby.get()?.hostPeer});incDraw();window.focus()}
+function incChunk(buf,m){const I=MP.inc;if(!I||!I.acc||m.round!==I.round||!(m.i>=0&&m.i<I.n))return;
+  if(MP._drop&&MP._drop.has(m.i)){MP._drop.delete(m.i);return} // tests: simulate a lost piece
+  if(!I.got[m.i]){I.got[m.i]=buf instanceof ArrayBuffer?buf:buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength);I.cnt++}I.t=now();
+  if(I.cnt%4===0||I.cnt===I.n)incDraw();
+  if(I.cnt===I.n){const u=new Uint8Array(I.size);let o=0;for(const c of I.got){u.set(new Uint8Array(c),o);o+=c.byteLength}MP.inc=null;incDraw();quiet(false);guestSong(u.buffer,{name:I.name,round:I.round})}}
+setInterval(()=>{const I=MP.inc;if(!I||!I.acc||!MP.active)return;if(now()-I.t>8000){const miss=I.got.findIndex(x=>!x);I.t=now();
+  msg(`The song stalled at ${Math.round(I.cnt/I.n*100)}%. Asking the host to resume…`);try{acts.sacc.send({round:I.round,from:miss<0?0:miss},{target:lobby.get()?.hostPeer})}catch(e){}}},2000);
+function incDraw(){const el=$('#mpInc');if(!el)return;const I=MP.inc;if(!I){el.hidden=true;return}el.hidden=false;
+  const mb=(I.size/1048576).toFixed(1);
+  el.innerHTML=I.acc?`Receiving <b>${esc(I.name)}</b> (${mb} MB): <b>${Math.round(I.cnt/I.n*100)}%</b>. Keep this tab in front until it finishes.`
+    :`<div>Incoming song: <b>${esc(I.name)}</b> (${mb} MB)</div><div class="row" style="margin-top:6px"><button id="mpIncOk" class="primary">Accept song</button></div>`;
+  const b=$('#mpIncOk');if(b)b.onclick=incAccept}
+/* quiet mode: lighter graphics while a song arrives so the page keeps reading the network */
+let quietG=null;function quiet(on){try{if(on&&quietG==null){quietG=K.S.gfx||'';K.S.gfx='low'}else if(!on&&quietG!=null){K.S.gfx=quietG||undefined;quietG=null}}catch(e){}}
+
 async function guestSong(bytes,meta){
   if(meta.round===songRound)return;songRound=meta.round;MP.myChart=null;
   setMe({status:'loading'});msg('Got the song. Getting it ready…');
