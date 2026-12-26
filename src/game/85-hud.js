@@ -27,11 +27,22 @@ function hudClean(dtf){const W=cw,H=ch;if(hc.width!==Math.round(W*dpr)||hc.heigh
     h2.font="italic 700 16px 'Barlow Condensed',sans-serif";h2.fillStyle='#e8edf2';h2.textAlign='left';h2.fillText(sl,x0+12,68);h2.fillStyle='#7ff6ff';h2.fillRect(x0+1,56,3,14)}}
   // tier name laid along the left edge of the highway, in perspective: big near the strike line, shrinking toward the horizon
   h2.save();h2.globalAlpha=.9;railText(-1,tier,k===4?`hsl(272,100%,${76+10*Math.sin(T*3)}%)`:col,1,.74,.26,h2);h2.restore();
-  // streak and multiplier, bottom left
-  const by=H-74;h2.font="800 32px Rubik,sans-serif";const sw=Math.max(44,h2.measureText(String(G.streak)).width),mxX=x0+12+sw+18,mw=Math.max(40,h2.measureText('×'+mult()).width),rkX=mxX+mw+18;
-  plate(x0,by,rkX+40-x0,62);h2.font="11px 'Share Tech Mono',monospace";h2.fillStyle='rgba(232,237,242,.7)';h2.fillText('STREAK',x0+12,by+18);h2.fillText('MULT',mxX,by+18);h2.fillText('RANK',rkX,by+18);
-  if(G.rk){h2.font="italic 800 34px 'Barlow Condensed',sans-serif";const rk=G.rk;h2.fillStyle=rk[0]==='S'?'#7ff6ff':rk==='F'?'#ff2e4d':'#e8edf2';h2.fillText(rk,rkX,by+53)}
-  h2.font="800 32px Rubik,sans-serif";h2.fillStyle='#ffffff';h2.fillText(String(G.streak),x0+12,by+52);h2.fillStyle=G.son?'#7ff6ff':'#f2c94c';h2.fillText('×'+mult(),mxX,by+52);
+  // score panel, bottom left, kept inside the dark area left of the highway (scaled down when that area is narrow)
+  {const q=PD.hq,ph=102,by=H-ph-12,edge=yy=>q?(q[0]+(q[3]-q[0])*Math.min(1,Math.max(0,(yy/H-q[2])/((q[5]-q[2])||1))))*W:W,room=Math.max(60,edge(H-12)-x0-14);
+    const j=G.j,tot=j?JK.reduce((a,kk)=>a+j[kk],0):0,acc=tot?(G.w/tot*100).toFixed(1)+'%':'-',sc=Math.floor(G.score).toLocaleString();
+    h2.font="800 26px Rubik,sans-serif";const cS=Math.max(40,h2.measureText(String(G.streak)).width),cM=Math.max(40,h2.measureText('×'+mult()).width);
+    h2.font="italic 800 28px 'Barlow Condensed',sans-serif";const cR=Math.max(30,h2.measureText(G.rk||'-').width),cA=Math.max(56,h2.measureText(acc).width);
+    h2.font="800 30px Rubik,sans-serif";const wS=h2.measureText(sc).width;
+    const gap=16,w=Math.max(24+wS+70,24+cS+cM+cR+cA+gap*3),f=Math.min(1,room/w);
+    h2.save();h2.translate(x0,H-12);h2.scale(f,f);h2.translate(0,-ph);
+    plate(0,0,w,ph);h2.textAlign='left';h2.textBaseline='alphabetic';
+    h2.font="11px 'Share Tech Mono',monospace";h2.fillStyle='rgba(232,237,242,.7)';h2.fillText('SCORE',12,26);
+    h2.font="800 30px Rubik,sans-serif";h2.fillStyle=G.son?'#7ff6ff':'#ffffff';h2.fillText(sc,12+52,33);
+    const r2=54,xs=12,xm=xs+cS+gap,xr=xm+cM+gap,xa=xr+cR+gap;
+    h2.font="11px 'Share Tech Mono',monospace";h2.fillStyle='rgba(232,237,242,.7)';h2.fillText('STREAK',xs,r2);h2.fillText('MULT',xm,r2);h2.fillText('RANK',xr,r2);h2.fillText('ACC',xa,r2);
+    h2.font="800 26px Rubik,sans-serif";h2.fillStyle='#ffffff';h2.fillText(String(G.streak),xs,r2+36);h2.fillStyle=G.son?'#7ff6ff':'#f2c94c';h2.fillText('×'+mult(),xm,r2+36);
+    h2.font="italic 800 28px 'Barlow Condensed',sans-serif";const rk=G.rk||'-';h2.fillStyle=rk[0]==='S'?'#7ff6ff':rk==='F'?'#ff2e4d':'#e8edf2';h2.fillText(rk,xr,r2+36);
+    h2.fillStyle='#e8edf2';h2.fillText(acc,xa,r2+36);h2.restore()}
   try{bandDraw(W,H);myPlate(W,H)}catch(e){console.warn('band',e)}
   // Flowmaxx: full-screen slam on activation, then a live border while it lasts
   if(G.son){const p=.5+.5*Math.sin(T*10);h2.strokeStyle=`rgba(127,246,255,${.35+.35*p})`;h2.lineWidth=4+4*p;h2.strokeRect(3,3,W-6,H-6)}

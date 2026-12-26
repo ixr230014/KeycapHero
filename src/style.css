@@ -13,7 +13,7 @@ header{display:flex;align-items:center;gap:16px;padding:8px max(16px,env(safe-ar
 .ingame .brand i{transform:rotate(calc(var(--bp,0)*14deg)) scale(calc(1 + var(--bp,0)*.2))}
 .ver{font:600 11px 'Share Tech Mono',monospace;color:var(--d);border:1px solid currentColor;border-radius:4px;padding:1px 5px;opacity:.8}
 .brand i{display:inline-block;width:22px;height:22px;border-radius:6px;background:var(--d);box-shadow:inset 0 -5px 0 #b48d1f}
-.hud{display:flex;gap:18px;flex-wrap:wrap}
+.hud{display:flex;gap:18px;flex-wrap:wrap}.ingame .hud{display:none}
 .hud div{display:flex;flex-direction:column;align-items:flex-end;line-height:1.1}
 .hud span{font-size:13px;color:var(--mute)}
 .hud b{font-size:20px;font-variant-numeric:tabular-nums}
