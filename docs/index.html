@@ -26,6 +26,9 @@ header{display:flex;align-items:center;gap:16px;padding:8px max(16px,env(safe-ar
 .ingame .hud b{display:inline-block;transform:scale(calc(1 + var(--bp,0)*.22)) skewX(calc(var(--sk,0)*2.5deg)) translateY(calc(var(--bp,0)*-3px));text-shadow:0 0 calc(var(--gl,0)*16px) hsl(var(--hu,45) 100% 60%)}
 .ingame #prog i{background:hsl(var(--hu,45) 95% 60%);box-shadow:0 0 calc(var(--gl,0)*14px) hsl(var(--hu,45) 100% 60%)}
 .ingame .brand i{transform:rotate(calc(var(--bp,0)*14deg)) scale(calc(1 + var(--bp,0)*.2))}
+/* potato mode: no 3D header, filters, glows or shader canvas */
+.potato #bg{display:none}.potato.ingame .hud,.potato.ingame .brand,.potato.ingame .brand i,.potato.ingame .hud b{transform:none;filter:none;text-shadow:none}.potato.ingame #prog i{background:#f2c94c;box-shadow:none}
+.potato *{transition:none!important;backdrop-filter:none!important}.potato .rank.S.go{animation:slam .42s cubic-bezier(.2,.9,.2,1) forwards}
 .ver{font:600 11px 'Share Tech Mono',monospace;color:var(--d);border:1px solid currentColor;border-radius:4px;padding:1px 5px;opacity:.8}
 .brand i{display:inline-block;width:22px;height:22px;border-radius:6px;background:var(--d);box-shadow:inset 0 -5px 0 #b48d1f}
 .hud{display:flex;gap:18px;flex-wrap:wrap}
@@ -326,7 +329,7 @@ kbd.sp{min-width:150px;--c:#e9dfd4;font-weight:500;font-size:14px}
       <label for="bandV">Band view<select id="bandV"><option value="compact">Compact: small highways on the right</option><option value="full">Full: equal highways side by side</option></select></label>
       <label for="gauge">Gauge<select id="gauge"><option value="clear">Clear: 80% at the end</option><option value="survival">Survival: empty fails</option><option value="nofail">No fail</option></select></label>
       
-      <label for="gfx">Graphics<select id="gfx"><option value="low">Low: 2D only</option><option value="high">High: 3D + bloom</option><option value="insane">Insane: max FX</option></select></label>
+      <label for="gfx">Graphics<select id="gfx"><option value="potato">Potato: notes only, for slow computers</option><option value="low">Low: 2D only</option><option value="high">High: 3D + bloom</option><option value="insane">Insane: max FX</option></select></label>
       <label for="trip">Trip visuals<select id="tripS"><option value="zone">Earned: climbs with your zone</option><option value="always">Always full</option><option value="off">Calm</option></select><span id="tripStat" style="font-size:12px;margin-top:4px"></span></label>
       <label for="vm">Music volume <output id="vmO"></output><input type="range" id="vm" min="0" max="100" step="1"></label>
       <label for="vs">Effects volume <output id="vsO"></output><input type="range" id="vs" min="0" max="100" step="1"></label>
@@ -2205,7 +2208,7 @@ function songSeed(){if(!A||SDA===A)return SDV;SDA=A;let h=2166136261;const nm=(s
   const br=Math.min(1,mean(A.hiE)/(mean(A.rms)+1e-6)*.5),nps=chart&&A.dur?chart.notes.length/A.dur:3;
   SDV=[((A.bpm||120)*.0137+hh)%1,isFinite(br)?br:.5,Math.min(1,nps/8),hh];return SDV}
 function burst(l,n){n=Math.round(n*(GQ()<0?.4:GQ()>0?2:1));for(let i=0;i<n;i++)spark(l,1+Math.random()*1.5)}
-function spark(l,p){if(!geo||!G||G.sparks.length>(GQ()>0?700:320))return;const x=laneX(l,1),a=-Math.PI/2+(Math.random()-.5)*2.2,v=(120+Math.random()*260)*p;
+function spark(l,p){if(!geo||!G||POT()||G.sparks.length>(GQ()>0?700:320))return;const x=laneX(l,1),a=-Math.PI/2+(Math.random()-.5)*2.2,v=(120+Math.random()*260)*p;
   G.sparks.push({x,y:geo.hitY,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1,c:LANES[l].c})}
 function pop(txt,c,sub){if(G)G.pops=[{txt,c,sub:sub||'',life:1}]}
 
@@ -2227,11 +2230,12 @@ function demoTick(t){const ns=G.notes;
     judgeHit(q,q.t+q.cd)}
   if(G.se>=50&&!G.son&&state==='play'&&typeof surgeGo==='function')surgeGo()}
 /* ---------- rendering ---------- */
-const cv=$('#cv'),g2=cv.getContext('2d');let cw=0,ch=0,dpr=1;
-const ro=new ResizeObserver(()=>{dpr=Math.min(GFX()==='low'?1:2,devicePixelRatio||1);cw=cv.clientWidth;ch=cv.clientHeight;cv.width=cw*dpr;cv.height=ch*dpr});ro.observe(cv);
+const cv=$('#cv'),g2=cv.getContext('2d');let cw=0,ch=0,dpr=1,hdp=1;
+// potato mode draws the playfield at 720p or less (never under 60%); the HUD canvas stays at up to 1x so its text is readable
+const ro=new ResizeObserver(()=>{cw=cv.clientWidth;ch=cv.clientHeight;dpr=hdp=Math.min(GQ()<0?1:2,devicePixelRatio||1);if(POT())dpr=Math.min(dpr,Math.max(.6,Math.sqrt(921600/Math.max(1,cw*ch))));cv.width=cw*dpr;cv.height=ch*dpr});ro.observe(cv);
 const hc=$('#hudc'),h2=hc.getContext('2d');
 const RM=matchMedia('(prefers-reduced-motion: reduce)');
-const GFX=()=>S.gfx||'high',GQ=()=>GFX()==='insane'?1:GFX()==='low'?-1:0;
+const GFX=()=>S.gfx||'high',POT=()=>GFX()==='potato',GQ=()=>GFX()==='insane'?1:GFX()==='low'||POT()?-1:0;
 const look=()=>(S.vis||1700)/1000;
 const lanesN=()=>chart?chart.lanes:DIFF[S.diff].lanes;
 function mkGeo(){const L=lanesN(),hitY=ch-Math.max(84,ch*.2),topY=ch*.04;
@@ -2250,17 +2254,17 @@ function spRim(n,p,al){const w=geo.lw*.74*p.s,h=w*.66;g2.strokeStyle=`rgba(127,2
   for(const l of n.lanes){const x=laneX(l,p.s);rr(x-w/2-4,p.y-h/2-4,w+8,h+8,w*.24);g2.stroke()}}
 function cap(x,y,w,l,legend,pressed,alpha,glow){
   const P=PAL[l],h=w*.66,lift=pressed?h*.05:h*.16;g2.globalAlpha=alpha;
-  g2.fillStyle='rgba(0,0,0,.35)';rr(x-w/2+w*.04,y-h/2+h*.12,w,h,w*.2);g2.fill();
+  const pt=POT();if(!pt){g2.fillStyle='rgba(0,0,0,.35)';rr(x-w/2+w*.04,y-h/2+h*.12,w,h,w*.2);g2.fill()}
   g2.fillStyle=P.side;rr(x-w/2,y-h/2,w,h,w*.2);g2.fill();
   const iw=w*.78,ih=h*.7,ix=x-iw/2,iy=y-h/2+h*.08-lift+h*.12;
   g2.fillStyle=glow?P.edge:P.top;rr(ix,iy,iw,ih,w*.14);g2.fill();
-  g2.strokeStyle='rgba(255,255,255,.45)';g2.lineWidth=Math.max(1,w*.025);g2.beginPath();g2.moveTo(ix+w*.12,iy+1);g2.lineTo(ix+iw-w*.12,iy+1);g2.stroke();
-  if(legend&&w>18){g2.fillStyle='rgba(27,21,17,.85)';g2.font=`700 ${Math.round(w*.3)}px Rubik,sans-serif`;g2.textAlign='center';g2.textBaseline='middle';g2.fillText(legend,x,iy+ih/2+1)}
+  if(!pt){g2.strokeStyle='rgba(255,255,255,.45)';g2.lineWidth=Math.max(1,w*.025);g2.beginPath();g2.moveTo(ix+w*.12,iy+1);g2.lineTo(ix+iw-w*.12,iy+1);g2.stroke()}
+  if(legend&&w>(pt?30:18)){g2.fillStyle='rgba(27,21,17,.85)';g2.font=`700 ${Math.round(w*.3)}px Rubik,sans-serif`;g2.textAlign='center';g2.textBaseline='middle';g2.fillText(legend,x,iy+ih/2+1)}
   g2.globalAlpha=1;
 }
 /* ---------- 3D background (WebGL, three.js + bloom), 2D fallback if unavailable ---------- */
 let B3=null,B3o=null,b3Loading=false;
-function applyGfx(){const lo=GFX()==='low';if(lo){B3=null;$('#bg').style.opacity=0;cv.style.opacity=1}else if(B3o){B3=B3o;$('#bg').style.opacity=1}else if(!b3Loading)initBG();ro.disconnect();ro.observe(cv)}
+function applyGfx(){const lo=GQ()<0;document.body.classList.toggle('potato',POT());if(lo){B3=null;$('#bg').style.opacity=0;cv.style.opacity=1}else if(B3o){B3=B3o;$('#bg').style.opacity=1}else if(!b3Loading)initBG();ro.disconnect();ro.observe(cv)}
 const loadScript=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error(src));document.head.append(s)});
 
 /* ---------- background: one self-contained WebGL fractal shader (no libraries, nothing to download).
@@ -2410,7 +2414,7 @@ void main(){vec2 u=gl_FragCoord.xy/R,c=u-.5;float K=k,asp=R.x/R.y;vec2 ca2=c*vec
         gl.uniform1i(uQ('ui'),1);gl.uniform1f(uQ('hasUI'),ok);cv.style.opacity=ok?0:1;
         gl.uniform2f(uQ('R'),FW,FH);gl.uniform1f(uQ('t'),this.pt||0);gl.uniform1f(uQ('k'),this.pk||0);gl.uniform1f(uQ('bp'),d.bp);gl.uniform1f(uQ('hue'),d.hue/360);gl.uniform1f(uQ('rip'),d.rip);gl.uniform1f(uQ('hurt'),0);gl.uniform1f(uQ('punch'),d.punch||0);gl.uniform1f(uQ('hold'),d.hold||0);setPal(uQ);gl.uniform1f(uQ('spd'),d.I||0);gl.uniform1f(uQ('hv'),d.hv||0);gl.uniform1f(uQ('lg'),d.lg||0);const hq=d.hq||[0,0,2,0,0,2];gl.uniform4f(uQ('hq0'),hq[0],hq[1],hq[2],hq[3]);gl.uniform2f(uQ('hq1'),hq[4],hq[5]);
         gl.drawArrays(gl.TRIANGLE_STRIP,0,4);gl.activeTexture(gl.TEXTURE0)}};
-    B3o=B3;if(GFX()==='low')B3=null;else cv3.style.opacity=1;
+    B3o=B3;if(GQ()<0)B3=null;else cv3.style.opacity=1;
   }catch(e){console.warn('background shader unavailable',e);BG_ERR=String(e.message||e).slice(0,160);B3=B3o=null}
   b3Loading=false;
 }
@@ -2421,6 +2425,7 @@ const FX={flames:[],arcs:[],waves:[],kick:0};
 const PN=520,PART=Array.from({length:PN},()=>({x:Math.random(),y:Math.random(),px:0,py:0,h:Math.random()*360,seed:Math.random()*6.28}));
 const hsl=(h,s,l,a)=>{const hh=(((h%360)+360)%360)/360,h2=(PAL3.h0+hh*PAL3.sp*PAL3.dir)*360;return `hsla(${((h2%360)+360)%360},${(s*(.25+.75*PAL3.sat)*(1-.25*HVS)).toFixed(0)}%,${(l*(1-.28*HVS)).toFixed(1)}%,${a})`};
 function hitFx(lanes,jj){
+  if(POT()){if(chart&&chart.drums&&lanes.includes(0))FX.kick=1;return}
   const big=jj==='perfect',m=G?mult():1;
   for(const l of lanes){
     if(B3)B3.hit(LANES[l].c,big);
@@ -2553,7 +2558,7 @@ function palStep(I,son,secI,dtf){const tg=palFor(Math.max(0,secI||0));const pv=!
   const c=j=>.5+.5*Math.cos(6.2831*PAL3.d[j]);PAL3.t=[c(0),c(1),c(2)];PAL3.full=full;PAL3.h0=cosHue(PAL3.d,0);let dd2=cosHue(PAL3.d,.02)-PAL3.h0;dd2-=Math.round(dd2);PAL3.dir=dd2<0?-1:1}
 /* visor HUD: elements bend toward the viewer the closer they sit to the screen edge */
 function hudT(ax,ay){const k=Math.max(-1,Math.min(1,(ax-cw/2)/(cw/2))),sx=1+.14*Math.abs(k),ky=k*.26,ox=PXo*8,oy=PYo*5;
-  h2.setTransform(dpr*sx,dpr*ky,0,dpr,dpr*(ax-sx*ax+ox),dpr*(-ky*ax+oy))}
+  h2.setTransform(hdp*sx,hdp*ky,0,hdp,hdp*(ax-sx*ax+ox),hdp*(-ky*ax+oy))}
 function railText(side,tier,fill,boost,s0=1.02,s1=.5,X=h2){const yAt=s2=>geo.hitY-(geo.hitY-geo.topY)*(1-s2)/.75,xAt=s2=>laneX(side<0?-.5:geo.L-.5,s2);
   const P0=[xAt(s0),yAt(s0)],P1=[xAt(s1),yAt(s1)],len=Math.hypot(P1[0]-P0[0],P1[1]-P0[1]),ang=Math.atan2(P1[1]-P0[1],P1[0]-P0[0]);let pos=0;
   X.textBaseline='bottom';X.textAlign='center';for(const ch2 of (side>0?tier.split('').reverse():tier.split(''))){const f=pos/len;if(f>1)break;const s2=s0+(s1-s0)*f,fs=Math.round(46*(s0<1?.35+.65*s2:s2)*boost),x=P0[0]+(P1[0]-P0[0])*f,y=P0[1]+(P1[1]-P0[1])*f;
@@ -2567,10 +2572,10 @@ function gutterSlam(W,H,wl,wr,fs0,sc,a,sub){const q=PD.hq;if(!q)return;const y=H
   for(const [w,cx,gw,sb] of [[wl,(lz[0]+lz[1])/2,lz[1]-lz[0],''],[wr,(rz[0]+rz[1])/2,rz[1]-rz[0],sub]]){if(gw<40)continue;let fs=fs0;h2.font=`italic 900 ${fs}px 'Barlow Condensed',Rubik,sans-serif`;while(fs>18&&h2.measureText(w).width>gw){fs-=2;h2.font=`italic 900 ${fs}px 'Barlow Condensed',Rubik,sans-serif`}
     h2.save();h2.translate(cx,y);h2.scale(sc,sc);h2.globalAlpha=Math.max(0,a);h2.textAlign='center';h2.textBaseline='middle';
     h2.globalCompositeOperation='lighter';h2.fillStyle='rgba(255,40,200,.55)';h2.fillText(w,-4,0);h2.fillStyle='rgba(60,220,255,.7)';h2.fillText(w,4,0);h2.globalCompositeOperation='source-over';
-    h2.shadowColor='#7ff6ff';h2.shadowBlur=24;h2.fillStyle='#fff';h2.fillText(w,0,0);h2.shadowBlur=0;
+    h2.shadowColor='#7ff6ff';h2.shadowBlur=POT()?0:24;h2.fillStyle='#fff';h2.fillText(w,0,0);h2.shadowBlur=0;
     if(sb){h2.font=`800 ${Math.round(Math.min(fs*.4,gw/5))}px Rubik,sans-serif`;h2.fillStyle='#7ff6ff';h2.fillText(sb,0,fs*.75)}h2.restore()}}
-function hudClean(dtf){const W=cw,H=ch;if(hc.width!==Math.round(W*dpr)||hc.height!==Math.round(H*dpr)){hc.width=Math.round(W*dpr);hc.height=Math.round(H*dpr)}
-  h2.setTransform(dpr,0,0,dpr,0,0);const live=(state==='play'||state==='pause')&&G&&geo;if(!live){FMX=0;return}
+function hudClean(dtf){const W=cw,H=ch;if(hc.width!==Math.round(W*hdp)||hc.height!==Math.round(H*hdp)){hc.width=Math.round(W*hdp);hc.height=Math.round(H*hdp)}
+  h2.setTransform(hdp,0,0,hdp,0,0);const live=(state==='play'||state==='pause')&&G&&geo;if(!live){FMX=0;return}
   const plate=(x,y,w,h)=>{h2.fillStyle='rgba(6,7,9,.72)';h2.beginPath();h2.roundRect(x,y,w,h,8);h2.fill();h2.strokeStyle='rgba(255,255,255,.18)';h2.lineWidth=1;h2.stroke()};
   const k=muTier(G.mu),col=MUT[k][2],tier=MUT[k][0],x0=12;
   // zone readout, top left
@@ -2590,35 +2595,37 @@ function hudClean(dtf){const W=cw,H=ch;if(hc.width!==Math.round(W*dpr)||hc.heigh
   if(G.son){const p=.5+.5*Math.sin(T*10);h2.strokeStyle=`rgba(127,246,255,${.35+.35*p})`;h2.lineWidth=4+4*p;h2.strokeRect(3,3,W-6,H-6)}
   if(FMX>0)FMX=Math.max(0,FMX-dtf*.9);
   if(G.son||FMX>0){const e=1-FMX,slam=FMX>0&&e<.15?1+1.2*(1-e/.15):1,p=.5+.5*Math.sin(T*10);
-    if(FMX>0&&e<.25){h2.save();offHwy(h2,W,H);h2.fillStyle=`rgba(220,255,255,${.85*(1-e/.25)})`;h2.fillRect(0,0,W,H);h2.restore()}
+    if(FMX>0&&e<.25&&!POT()){h2.save();offHwy(h2,W,H);h2.fillStyle=`rgba(220,255,255,${.85*(1-e/.25)})`;h2.fillRect(0,0,W,H);h2.restore()}
     railText(1,G.son?'BOOST ×2':'BOOST',`rgba(${G.son?127:200},246,255,${G.son?.75+.25*p:FMX})`,slam,.74,.26)}
   // ready: pulsing prompt under the highway plus a short slam the moment it becomes available
   const rdy=G.se>=50&&!G.son&&state==='play';if(rdy&&!G.wasRdy)G.rdyT=performance.now();G.wasRdy=rdy;
   if(rdy){const q=.5+.5*Math.sin(T*9),tb=$('#tbar'),y=G.practice&&!tb.hidden?H-(tb.offsetHeight+8)-26:H-43,txt='BOOST READY · SHIFT';h2.save();h2.textAlign='center';h2.textBaseline='middle';h2.font="italic 800 22px 'Barlow Condensed',sans-serif";
     const tw=h2.measureText(txt).width+36;const px=W-12-tw/2;h2.fillStyle=`rgba(4,30,36,${.78})`;h2.beginPath();h2.roundRect(px-tw/2,y-17,tw,34,17);h2.fill();h2.strokeStyle=`rgba(127,246,255,${.5+.5*q})`;h2.lineWidth=2+2*q;h2.stroke();
-    h2.shadowColor='#7ff6ff';h2.shadowBlur=12+14*q;h2.fillStyle='#e9feff';h2.fillText(txt,px,y+1);h2.restore();
+    h2.shadowColor='#7ff6ff';h2.shadowBlur=POT()?0:12+14*q;h2.fillStyle='#e9feff';h2.fillText(txt,px,y+1);h2.restore();
     const re=(performance.now()-(G.rdyT||0))/1000;if(re<1.1){const a=re<.8?1:1-(re-.8)/.3,sc=1+1.2*Math.max(0,1-re/.15);gutterSlam(W,H,'BOOST','READY',58,sc,a,'')}}
   // activation: huge slam, x2 SCORE, shockwave rings from the strike line, cyan screen wash
   if(FMX>0){const e=1-FMX;h2.save();offHwy(h2,W,H);
-    {const g=h2.createRadialGradient(geo.cx,geo.hitY,10,geo.cx,geo.hitY,Math.max(W,H));g.addColorStop(0,`rgba(127,246,255,${.45*FMX})`);g.addColorStop(1,`rgba(60,120,255,${.18*FMX})`);h2.fillStyle=g;h2.fillRect(0,0,W,H)}
-    h2.globalCompositeOperation='lighter';for(let r=0;r<3;r++){const f=e*1.4-r*.12;if(f<=0||f>1)continue;h2.strokeStyle=`rgba(127,246,255,${(1-f)*.9})`;h2.lineWidth=10*(1-f)+2;h2.beginPath();h2.ellipse(geo.cx,geo.hitY,f*W*.75,f*W*.75*.38,0,0,6.283);h2.stroke()}
+    if(!POT()){const g=h2.createRadialGradient(geo.cx,geo.hitY,10,geo.cx,geo.hitY,Math.max(W,H));g.addColorStop(0,`rgba(127,246,255,${.45*FMX})`);g.addColorStop(1,`rgba(60,120,255,${.18*FMX})`);h2.fillStyle=g;h2.fillRect(0,0,W,H)}
+    h2.globalCompositeOperation='lighter';for(let r=0;r<(POT()?0:3);r++){const f=e*1.4-r*.12;if(f<=0||f>1)continue;h2.strokeStyle=`rgba(127,246,255,${(1-f)*.9})`;h2.lineWidth=10*(1-f)+2;h2.beginPath();h2.ellipse(geo.cx,geo.hitY,f*W*.75,f*W*.75*.38,0,0,6.283);h2.stroke()}
     h2.restore();const sc=1+2*Math.max(0,1-e/.12),a=e<.65?1:Math.max(0,1-(e-.65)/.35);gutterSlam(W,H,'BOOST','×2',110,sc,a,'SCORE')}}
-function draw(t,now){if(hc.width!==Math.round(cw*dpr)||hc.height!==Math.round(ch*dpr)){hc.width=Math.round(cw*dpr);hc.height=Math.round(ch*dpr)}h2.setTransform(1,0,0,1,0,0);h2.clearRect(0,0,hc.width,hc.height);h2.setTransform(dpr,0,0,dpr,0,0);h2.globalAlpha=1;h2.globalCompositeOperation='source-over';draw0(t,now);h2.setTransform(dpr,0,0,dpr,0,0);try{hudClean(Math.min(.05,DTF||.016))}catch(e){console.warn('hud',e)}if(B3&&B3.post){try{B3.post(PD)}catch(e){console.warn(e);cv.style.opacity=1;B3=B3o=null}}else cv.style.opacity=1}
+function draw(t,now){if(hc.width!==Math.round(cw*hdp)||hc.height!==Math.round(ch*hdp)){hc.width=Math.round(cw*hdp);hc.height=Math.round(ch*hdp)}h2.setTransform(1,0,0,1,0,0);h2.clearRect(0,0,hc.width,hc.height);h2.setTransform(hdp,0,0,hdp,0,0);h2.globalAlpha=1;h2.globalCompositeOperation='source-over';draw0(t,now);h2.setTransform(hdp,0,0,hdp,0,0);try{hudClean(Math.min(.05,DTF||.016))}catch(e){console.warn('hud',e)}if(B3&&B3.post){try{B3.post(PD)}catch(e){console.warn(e);cv.style.opacity=1;B3=B3o=null}}else cv.style.opacity=1}
 function draw0(t,now){
   const W=cw,H=ch;geo=mkGeo();const L=geo.L,dtf=Math.min(.05,Math.max(0,(now-lastNow)/1000));lastNow=now;T+=dtf;DTF=dtf;
   g2.setTransform(dpr,0,0,dpr,0,0);
   const live=state==='play'||state==='pause',playing=state==='play';
-  if(playing)an.getByteFrequencyData(fbuf),an.getByteTimeDomainData(tbuf);
+  const pot=POT();if(pot){fbuf.fill(0);tbuf.fill(128)}
+  else if(playing)an.getByteFrequencyData(fbuf),an.getByteTimeDomainData(tbuf);
   else if(!live){fake+=.016;for(let i=0;i<fbuf.length;i++)fbuf[i]=Math.max(0,(150-i*.25)*(.55+.45*Math.sin(fake*2+i*.05)*Math.sin(fake*.7+i*.013)));for(let i=0;i<tbuf.length;i++)tbuf[i]=128+30*Math.sin(i*.02+fake*3)*Math.sin(i*.003+fake)}
   let bass=0,mid=0,hiE=0;for(let i=1;i<8;i++)bass+=fbuf[i];bass/=7*255;for(let i=8;i<90;i++)mid+=fbuf[i];mid/=82*255;for(let i=90;i<400;i++)hiE+=fbuf[i];hiE/=310*255;
   const energy=Math.min(1,bass*.5+mid*.8+hiE*.9);
   // intensity grows with streak and song progress
   const prog=live&&A?Math.max(0,Math.min(1,t/A.dur)):0,stk=G&&live?Math.min(1,G.streak/60):0;
   let I=.18;
-  if(live&&G){const z=G.mu/100,ld=Math.min(1,muRel(t)/1.15),tgt=.08+.92*Math.pow(z,2.4)*(.3+.7*ld)+(G.son?.15:0)+.06*energy;G.Is=G.Is??.1;G.Is+=(Math.min(1,tgt)-G.Is)*Math.min(1,dtf*(tgt>G.Is?1.5:3));I=G.Is}if(RM.matches&&S.trip==='off')I*=.35;if(GQ()>0)I=Math.min(1,I*1.25+.12);
+  if(live&&G){const z=G.mu/100,ld=Math.min(1,muRel(t)/1.15),tgt=.08+.92*Math.pow(z,2.4)*(.3+.7*ld)+(G.son?.15:0)+.06*energy;G.Is=G.Is??.1;G.Is+=(Math.min(1,tgt)-G.Is)*Math.min(1,dtf*(tgt>G.Is?1.5:3));I=G.Is}if(RM.matches&&S.trip==='off')I*=.35;if(GQ()>0)I=Math.min(1,I*1.25+.12);if(pot)I=0;
   // evolving highway bend and slow parallax drift (both scale with intensity)
   HB=W*.015*(.2+.8*I)*(Math.sin(T*.17)*.7+Math.sin(T*.071+2)*.3)*(live?.5+.5*prog:.35);
   const SD=songSeed();PXo=(Math.sin(T*.11)+.6*Math.sin(T*.047+1.3))*(.35+.65*I);PYo=(Math.cos(T*.09+.5)+.5*Math.sin(T*.053))*(.35+.65*I);
+  if(pot)HB=PXo=PYo=0;// potato: straight, still highway
   // beat pulse from the chart's beat grid
   const beats=live&&A?(chart&&chart.beats)||A.beats:null;let bp=0,bi=0;
   if(beats){let lo=0,hi=beats.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(beats[m]<=t)lo=m;else hi=m-1}bi=lo;const d=t-beats[lo];if(d>=0)bp=Math.exp(-d*9)*(lo%4===0?1:.6)}
@@ -2627,6 +2634,7 @@ function draw0(t,now){
   const cyY=geo.topY+(geo.hitY-geo.topY)*.22;
   tripShow=0;
   if(B3){g2.clearRect(0,0,W,H);try{B3.frame({px:PXo,py:PYo,sd:songSeed(),gr:prog,dt:dtf,k:S.trip==='off'?Math.min(.3,I):S.trip==='always'?Math.max(.8,I):live?Math.max(.12,Math.min(1,I*1.1)):(!$('#optP').hidden||performance.now()<THPV?.5:.22),hue:hue+SD[3]*240+SD[1]*60,bass,hi:hiE,bp})}catch(e){console.warn(e);B3=B3o=null}}
+  else if(pot){g2.fillStyle='#120f0d';g2.fillRect(0,0,W,H)}
   else{
   // ground with pulsing colour wash
   g2.clearRect(0,0,W,H);g2.globalAlpha=1-.8*tripShow;g2.fillStyle='#120f0d';g2.fillRect(0,0,W,H);g2.globalAlpha=1;
@@ -2659,8 +2667,8 @@ function draw0(t,now){
   if(B3||GQ()>=0){g2.setTransform(dpr,0,0,dpr,-dpr*PXo*3,-dpr*PYo*2);try{vizDraw(W,H,I,bp,bass,hue,dtf,live,cyY)}catch(e){console.warn('viz',e)}}
   // waveform (far layer)
   g2.setTransform(dpr,0,0,dpr,-dpr*PXo*2,-dpr*PYo*1.5);
-  g2.strokeStyle=hsl(hue+40,60,80,.3+.3*I);g2.lineWidth=1.5+bass*2;g2.beginPath();
-  for(let i=0;i<tbuf.length;i+=4){const x=i/tbuf.length*W,y=H*.1+(tbuf[i]-128)/128*H*(.07+.05*I);i?g2.lineTo(x,y):g2.moveTo(x,y)}g2.stroke();
+  if(!pot){g2.strokeStyle=hsl(hue+40,60,80,.3+.3*I);g2.lineWidth=1.5+bass*2;g2.beginPath();
+  for(let i=0;i<tbuf.length;i+=4){const x=i/tbuf.length*W,y=H*.1+(tbuf[i]-128)/128*H*(.07+.05*I);i?g2.lineTo(x,y):g2.moveTo(x,y)}g2.stroke()}
   // highway layer: slight parallax, beat squash
   {const sq=1+.02*bp*I*I,sh=(bp*I*I+(I>.7?(I-.7):0))*(GQ()<0?.3:1),sx2=(Math.random()-.5)*sh,sy2=(Math.random()-.5)*sh;SHK=[sx2,sy2];g2.setTransform(dpr*sq,0,0,dpr*sq,dpr*(PXo*5+sx2+geo.cx*(1-sq)),dpr*(PYo*3+sy2+geo.hitY*(1-sq)))}
   const top=pr(look()),SEG=16,sAt=k=>top.s+(1.25-top.s)*k/SEG,yAt=s2=>geo.hitY-(geo.hitY-geo.topY)*(1-s2)/.75;
@@ -2668,7 +2676,7 @@ function draw0(t,now){
   const edge=(l,rev,mv)=>{for(let k=0;k<=SEG;k++){const s2=sAt(rev?SEG-k:k),x=laneX(l,s2),y=yAt(s2);k===0&&mv?g2.moveTo(x,y):g2.lineTo(x,y)}};
   g2.fillStyle=B3?'rgba(18,15,13,.92)':'rgba(30,25,21,.9)';g2.beginPath();edge(-.5,false,true);edge(L-.5,true,false);g2.closePath();g2.fill();
   // the highway floor evolves: hue-shifting glow from the far end that deepens with song progress and zone
-  if(live){const hg=g2.createLinearGradient(0,top.y,0,geo.hitY);const hh=hue+prog*220+SD[0]*360;
+  if(live&&!pot){const hg=g2.createLinearGradient(0,top.y,0,geo.hitY);const hh=hue+prog*220+SD[0]*360;
     hg.addColorStop(0,hsl(hh,90,55,.06+.2*I));hg.addColorStop(.45,hsl(hh+60,90,45,.02+.07*I*I));hg.addColorStop(1,hsl(hh+120,90,50,.02+.08*bp*I));g2.fillStyle=hg;g2.fill();
     if(I>.35){g2.save();g2.clip();g2.globalCompositeOperation='lighter';const n=10,ph=(T*(.6+1.2*I))%1;
       for(let k=0;k<n;k++){const f=(k+ph)/n,s2=top.s+(1.25-top.s)*f*f,y=yAt(s2),a=(I-.35)*.5*Math.sin(f*Math.PI);
@@ -2691,7 +2699,7 @@ function draw0(t,now){
     if(ed&&I>.3&&GQ()>=0){g2.shadowColor=rail;g2.shadowBlur=8+22*I*(.5+bp)}
     g2.beginPath();edge(l-.5,false,true);g2.stroke();g2.shadowBlur=0}
   // speed lines: anime/racing streaks shooting out of the vanishing point
-  if(live){FX.sl=FX.sl||[];const sp2=.4+2.6*I*I;let want=Math.floor(8+220*I*I);while(FX.sl.length<want)FX.sl.push({a:Math.random()*6.283,d:Math.random()*.3,v:.6+Math.random(),w:Math.random()});
+  if(live&&!pot){FX.sl=FX.sl||[];const sp2=.4+2.6*I*I;let want=Math.floor(8+220*I*I);while(FX.sl.length<want)FX.sl.push({a:Math.random()*6.283,d:Math.random()*.3,v:.6+Math.random(),w:Math.random()});
     const vx=geo.cx+HB*.56,vy=top.y,maxR=Math.hypot(W,H);g2.globalCompositeOperation='lighter';
     FX.sl=FX.sl.filter((q,i)=>{q.d+=dtf*q.v*sp2*(.4+q.d*2);if(q.d>1.2){if(i>=want)return false;q.d=0;q.a=Math.random()*6.283;q.v=.6+Math.random()}
       const r1=maxR*q.d*q.d,r2=r1+maxR*(.05+.25*I)*q.d;const ca=Math.cos(q.a),sa=Math.sin(q.a);g2.strokeStyle=q.w<.15?hsl(hue+q.a*57,100,70,.5*I):`rgba(255,255,255,${(.12+.5*I)*Math.min(1,q.d*3)})`;g2.lineWidth=.6+q.d*3*(1+I);
@@ -2723,7 +2731,7 @@ function draw0(t,now){
   // strike keycaps
   const kw=geo.lw*.8,drums=chart&&chart.drums;
   for(let l=0;l<L;l++){const x=laneX(l,1);press[l]+=((held.has(l)?1:0)-press[l])*.5;
-    if(flash[l]>.01){const fg=g2.createRadialGradient(x,geo.hitY,2,x,geo.hitY,kw*1.2);fg.addColorStop(0,rgba(LANES[l].c,.75*flash[l]));fg.addColorStop(1,rgba(LANES[l].c,0));g2.fillStyle=fg;g2.fillRect(x-kw*1.3,geo.hitY-kw*1.3,kw*2.6,kw*2.6)}
+    if(flash[l]>.01&&!pot){const fg=g2.createRadialGradient(x,geo.hitY,2,x,geo.hitY,kw*1.2);fg.addColorStop(0,rgba(LANES[l].c,.75*flash[l]));fg.addColorStop(1,rgba(LANES[l].c,0));g2.fillStyle=fg;g2.fillRect(x-kw*1.3,geo.hitY-kw*1.3,kw*2.6,kw*2.6)}
     g2.globalAlpha=1;g2.strokeStyle=rgba(LANES[l].c,.9);g2.lineWidth=2.5;rr(x-kw/2-3,geo.hitY-kw*.33-3,kw+6,kw*.66+6,kw*.22);g2.stroke();
     cap(x,geo.hitY,kw,l,LANES[l].k,press[l]>.5,press[l]>.5?1:.55,flash[l]>.4);
     if(drums&&(t<.5||!live)){g2.fillStyle='rgba(246,238,230,.8)';g2.font='500 13px Rubik,sans-serif';g2.textAlign='center';g2.fillText(DRUMN[l],x,geo.hitY-kw*.55)}
@@ -2743,7 +2751,7 @@ function draw0(t,now){
   g2.globalCompositeOperation='lighter';
   FX.flames=FX.flames.filter(f=>{f.life-=dtf*3.4;if(f.life<=0)return false;flameDraw(f);return true});
   FX.arcs=FX.arcs.filter(a=>{a.life-=dtf*6;if(a.life<=0)return false;arcDraw(a);return true});
-  {const tp=pr(look());
+  if(!pot){const tp=pr(look());
    // glitter: tiny four-point lens flares that pop off hits and halos
    FX.st=(FX.st||[]).filter(q=>{q.life-=dtf*1.7;if(q.life<=0)return false;q.x+=q.vx*dtf;q.y+=q.vy*dtf;q.vy+=260*dtf;q.rot+=dtf*3;const L2=q.sz*(.6+.6*Math.sin(q.life*9+q.rot))*q.life,a=q.life;
      g2.save();g2.translate(q.x,q.y);g2.rotate(q.rot*.3);g2.strokeStyle=`rgba(255,255,255,${a})`;g2.lineWidth=1.2;g2.beginPath();g2.moveTo(-L2*2,0);g2.lineTo(L2*2,0);g2.moveTo(0,-L2*2);g2.lineTo(0,L2*2);g2.stroke();
@@ -2769,7 +2777,7 @@ function draw0(t,now){
     for(const l of n.lanes){const w1=geo.lw*.12*p1.s*(n.hold?1+.1*Math.sin(now/30):1),w2=geo.lw*.12*p2.s;
       g2.fillStyle=n.st===2||n.drop!=null?'rgba(150,135,120,.35)':rgba(LANES[l].c,n.hold?.95:.7);
       g2.beginPath();g2.moveTo(laneX(l,p1.s)-w1,p1.y);g2.lineTo(laneX(l,p2.s)-w2,p2.y);g2.lineTo(laneX(l,p2.s)+w2,p2.y);g2.lineTo(laneX(l,p1.s)+w1,p1.y);g2.closePath();g2.fill();
-      if(n.hold)HOLDS[l]=1;if(n.hold&&Math.random()<.7)FX.arcs.push({l,life:.6,dir:Math.random()<.5?-1:1,len:.35+Math.random()*.4})}}
+      if(n.hold)HOLDS[l]=1;if(n.hold&&!pot&&Math.random()<.7)FX.arcs.push({l,life:.6,dir:Math.random()<.5?-1:1,len:.35+Math.random()*.4})}}
   // notes, far to near
   for(let i=hi-1;i>=lo;i--){const n=G.notes[i];if(n.st===1)continue;const dt=n.t-t;if(dt<-.25)continue;
     const p=pr(dt);if(p.y>H+20)continue;const al=n.st===2?.3:Math.min(1,(lk-dt)/(lk*.15));
@@ -2793,23 +2801,23 @@ function draw0(t,now){
   if(S.cover>0){const y0=geo.topY-4,y1=geo.topY+(geo.hitY-geo.topY)*S.cover/100,sOf=y=>1-.75*(geo.hitY-y)/(geo.hitY-geo.topY),s0=sOf(geo.topY),s1=sOf(y1),L2=geo.L;
     g2.fillStyle='#0b0d10';g2.beginPath();g2.moveTo(laneX(-.55,s0),y0);g2.lineTo(laneX(L2-.45,s0),y0);g2.lineTo(laneX(L2-.45,s1),y1);g2.lineTo(laneX(-.55,s1),y1);g2.closePath();g2.fill();
     g2.strokeStyle='#ff2e4d';g2.lineWidth=2;g2.beginPath();g2.moveTo(laneX(-.55,s1),y1);g2.lineTo(laneX(L2-.45,s1),y1);g2.stroke()}
-  if(live){const bs=document.body.style;bs.setProperty('--bp',(bp*I).toFixed(3));bs.setProperty('--sk',(Math.sin(T*1.3)*4*I*I+Math.sin(T*7.1)*2*I*I*bp).toFixed(2));bs.setProperty('--gl',I.toFixed(3));bs.setProperty('--hu',Math.round(hue*2+prog*200)%360)}
+  if(live&&!pot){const bs=document.body.style;bs.setProperty('--bp',(bp*I).toFixed(3));bs.setProperty('--sk',(Math.sin(T*1.3)*4*I*I+Math.sin(T*7.1)*2*I*I*bp).toFixed(2));bs.setProperty('--gl',I.toFixed(3));bs.setProperty('--hu',Math.round(hue*2+prog*200)%360)}
   // HUD layer: nearest, so it drifts the most
-  h2.setTransform(dpr,0,0,dpr,dpr*PXo*8,dpr*PYo*5);
+  h2.setTransform(hdp,0,0,hdp,hdp*PXo*8,hdp*PYo*5);
   // gauge
   if(G.gauge){hudT(Math.min(W-26,laneX(geo.L-.5,1)+66),0);const gx=Math.min(W-26,laneX(geo.L-.5,1)+66),gy=geo.topY+20,gh=geo.hitY-geo.topY-20,v=G.gauge.v/100,hard=G.gauge.hard;
     h2.fillStyle='rgba(8,10,12,.8)';h2.fillRect(gx-8,gy-4,16,gh+8);
     const segs=40;for(let i=0;i<segs;i++){const on=(i+.5)/segs<=v,y=gy+gh-(i+1)*gh/segs;h2.fillStyle=on?(hard?(v<.25?'#ff2e4d':'#f2c200'):(i/segs>=.8?'#ff2e4d':'#7ff6ff')):'#1c2329';{const wb=Math.sin(i*.45+T*5)*1.8*I*(on?1:.3),ww=10*(1+(on?.3*bp*I:0));h2.fillRect(gx-ww/2+wb,y+1,ww,gh/segs-2)}}
     if(!hard){const y=gy+gh*.2;h2.fillStyle='#ffffff';h2.fillRect(gx-10,y-1,20,2)}
     h2.fillStyle='#e8edf2';h2.font="13px 'Share Tech Mono',monospace";h2.textAlign='center';h2.fillText(Math.round(G.gauge.v)+'%',gx,gy-10)}
-  h2.setTransform(dpr,0,0,dpr,dpr*PXo*8,dpr*PYo*5);
+  h2.setTransform(hdp,0,0,hdp,hdp*PXo*8,hdp*PYo*5);
   g2.setTransform(dpr,0,0,dpr,dpr*PXo*8,dpr*PYo*5);
   // embers
   g2.globalCompositeOperation='lighter';
   G.sparks=G.sparks.filter(s=>{s.life-=dtf*1.8;s.x+=s.vx*dtf;s.y+=s.vy*dtf;s.vy+=900*dtf;
     if(s.life<=0)return false;g2.fillStyle=s.life>.6?`rgba(255,236,190,${s.life})`:rgba(s.c,s.life);g2.fillRect(s.x-1.5,s.y-1.5,3,3);return true});
   g2.globalCompositeOperation='source-over';
-  h2.setTransform(dpr,0,0,dpr,dpr*PXo*8,dpr*PYo*5);
+  h2.setTransform(hdp,0,0,hdp,hdp*PXo*8,hdp*PYo*5);
   // judgment pops
   G.pops=G.pops.filter(p=>{p.life-=dtf*1.6;if(p.life<=0)return false;
     const fs=Math.round(Math.min(38,geo.lw*.5)),y=geo.hitY-geo.lw*1.6,fresh=p.life>.94;
@@ -2857,7 +2865,7 @@ function draw0(t,now){
     }
   {const ss=A&&A.secs;if(ss){let k=-1;for(let i=0;i<ss.length;i++)if(t>=ss[i].t0-.05)k=i;if(k!==G.secI){G.secI=k;if(k>=0)G.secB={txt:ss[k].label,life:1}}}
    if(G.secB){G.secB.life-=dtf*.45;if(G.secB.life<=0)G.secB=null}}
-  h2.setTransform(dpr,0,0,dpr,0,0);
+  h2.setTransform(hdp,0,0,hdp,0,0);
   if(t<0){h2.fillStyle='#f6eee6';h2.font='800 56px Rubik,sans-serif';h2.textAlign='center';h2.fillText(Math.ceil(-t),geo.cx,H*.4)}
   if(G.cd){const cdv=G.cd,el=(performance.now()-cdv.t0)/1000,k=Math.floor(el/cdv.b),f=el/cdv.b-k,txt=k<cdv.n?String(cdv.n-k):'GO';
     h2.save();h2.translate(geo.cx,H*.42);const sc=1.6-.6*Math.min(1,f*4);h2.scale(sc,sc);h2.globalAlpha=Math.max(0,1-f*.9);h2.textAlign='center';h2.textBaseline='middle';h2.font="italic 900 96px 'Barlow Condensed',Rubik,sans-serif";
@@ -2866,15 +2874,18 @@ function draw0(t,now){
 }
 function hud(){
   const j=G?G.j:null,tot=j?JK.reduce((a,k)=>a+j[k],0):0;
-  $('#hScore').textContent=G?Math.floor(G.score).toLocaleString():'0';
-  $('#hStreak').textContent=G?G.streak:'0';$('#hMult').textContent='×'+(G?mult():1);
-  $('#hAcc').textContent=tot?(G.w/tot*100).toFixed(2)+'%':'–';
+  const set=(q,v)=>{const el=$(q);if(el.textContent!==v)el.textContent=v};// untouched text costs no layout
+  set('#hScore',G?Math.floor(G.score).toLocaleString():'0');
+  set('#hStreak',G?String(G.streak):'0');set('#hMult','×'+(G?mult():1));
+  set('#hAcc',tot?(G.w/tot*100).toFixed(2)+'%':'–');
 }
 function loop(now){
   requestAnimationFrame(loop);if(!cw)return;const ig=state==='play'||state==='pause';if(document.body.classList.contains('ingame')!==ig)document.body.classList.toggle('ingame',ig);if(splitRun&&!ig)return;
   let t=0;
-  if(state==='play'&&G){t=songTime();update(t);hud();if(G.practice)pracHead(t);$('#prog i').style.width=Math.max(0,Math.min(100,t/A.dur*100))+'%'}
+  if(state==='play'&&G){t=songTime();update(t);hud();if(G.practice)pracHead(t);{const w=Math.max(0,Math.min(100,t/A.dur*100));$('#prog i').style.width=(POT()?Math.round(w*2)/2:w)+'%'}}
   else if(state==='pause'&&G)t=G.pauseT;
+  // potato: about 10 fps in menus, at most about 80 in a song; judging above still runs every frame
+  if(POT()&&now-lastNow<(ig?12:95))return;
   draw(t,now);
 }
 
@@ -3085,7 +3096,7 @@ let optFrom='#setup';function optClose(){show(optFrom);if(optFrom==='#setup'&&ty
 $('#optsB').addEventListener('click',()=>{optFrom='#setup';show('#optP');tripStatus()});
 $('#hOpts').addEventListener('click',e=>{e.currentTarget.blur();const cur=['#setup','#results','#pause','#calibP','#nkroP','#keysP'].find(p=>!$(p).hidden);if(!cur)return;if(cur==='#calibP'&&typeof calStop==='function')calStop();optFrom=cur==='#calibP'||cur==='#nkroP'||cur==='#keysP'?'#setup':cur;if(cur==='#pause')syncOpts();show('#optP');tripStatus()});
 $('#pOpts').addEventListener('click',()=>{if(state!=='pause')return;optFrom='#pause';syncOpts();show('#optP');tripStatus()});
-function tripStatus(){if(!B3o&&!b3Loading&&GFX()!=='low')initBG();const s=$('#tripStat');s.textContent=GFX()==='low'?'Off: Graphics is set to Low':B3o?(S.trip==='off'?'Running, kept calm':'Running'):BG_ERR?'Unavailable: '+BG_ERR:'Starting';s.style.color=B3o?'#7ff6ff':'#ff5a72'}
+function tripStatus(){if(!B3o&&!b3Loading&&GQ()>=0)initBG();const s=$('#tripStat');s.textContent=GQ()<0?'Off: Graphics is set to '+(POT()?'Potato':'Low'):B3o?(S.trip==='off'?'Running, kept calm':'Running'):BG_ERR?'Unavailable: '+BG_ERR:'Starting';s.style.color=B3o?'#7ff6ff':'#ff5a72'}
 
 focBtns.forEach(b=>b.addEventListener('click',()=>setFocus(b.dataset.f)));
 const sp=$('#speed'),lt=$('#lat');
@@ -3099,11 +3110,11 @@ $('#demoSk').value=S.demoSk||'perfect';$('#demoSk').addEventListener('change',e=
 $('#vsSel').value=String(S.vs||0);$('#vsSk').value=S.vsk||'pro';$('#vsSel').addEventListener('change',e=>{S.vs=+e.target.value;save();e.target.blur()});$('#vsSk').addEventListener('change',e=>{S.vsk=e.target.value;save();e.target.blur()});
 
 $('#tripS').addEventListener('change',()=>{S.trip=$('#tripS').value;save();tripStatus()});
-$('#gfx').addEventListener('change',()=>{S.gfx=$('#gfx').value;save();applyGfx()});
+$('#gfx').addEventListener('change',()=>{S.gfx=$('#gfx').value;save();applyGfx();tripStatus()});
 lt.addEventListener('input',()=>{S.lat=+lt.value;save();syncOpts()});
 
 
-setTimeout(()=>initBG(),50);
+setTimeout(()=>applyGfx(),50);// low and potato never compile the shader
 for(const [i,k] of [['vm','vm'],['vs','vs'],['pVm','vm'],['pVs','vs']])$('#'+i).addEventListener('input',e=>{S[k]=+e.target.value;save();applyVol()});
 for(const i of ['vs','pVs'])$('#'+i).addEventListener('change',()=>sfxReady());
 applyVol();

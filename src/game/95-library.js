@@ -184,7 +184,7 @@ let optFrom='#setup';function optClose(){show(optFrom);if(optFrom==='#setup'&&ty
 $('#optsB').addEventListener('click',()=>{optFrom='#setup';show('#optP');tripStatus()});
 $('#hOpts').addEventListener('click',e=>{e.currentTarget.blur();const cur=['#setup','#results','#pause','#calibP','#nkroP','#keysP'].find(p=>!$(p).hidden);if(!cur)return;if(cur==='#calibP'&&typeof calStop==='function')calStop();optFrom=cur==='#calibP'||cur==='#nkroP'||cur==='#keysP'?'#setup':cur;if(cur==='#pause')syncOpts();show('#optP');tripStatus()});
 $('#pOpts').addEventListener('click',()=>{if(state!=='pause')return;optFrom='#pause';syncOpts();show('#optP');tripStatus()});
-function tripStatus(){if(!B3o&&!b3Loading&&GFX()!=='low')initBG();const s=$('#tripStat');s.textContent=GFX()==='low'?'Off: Graphics is set to Low':B3o?(S.trip==='off'?'Running, kept calm':'Running'):BG_ERR?'Unavailable: '+BG_ERR:'Starting';s.style.color=B3o?'#7ff6ff':'#ff5a72'}
+function tripStatus(){if(!B3o&&!b3Loading&&GQ()>=0)initBG();const s=$('#tripStat');s.textContent=GQ()<0?'Off: Graphics is set to '+(POT()?'Potato':'Low'):B3o?(S.trip==='off'?'Running, kept calm':'Running'):BG_ERR?'Unavailable: '+BG_ERR:'Starting';s.style.color=B3o?'#7ff6ff':'#ff5a72'}
 
 focBtns.forEach(b=>b.addEventListener('click',()=>setFocus(b.dataset.f)));
 const sp=$('#speed'),lt=$('#lat');
@@ -198,11 +198,11 @@ $('#demoSk').value=S.demoSk||'perfect';$('#demoSk').addEventListener('change',e=
 $('#vsSel').value=String(S.vs||0);$('#vsSk').value=S.vsk||'pro';$('#vsSel').addEventListener('change',e=>{S.vs=+e.target.value;save();e.target.blur()});$('#vsSk').addEventListener('change',e=>{S.vsk=e.target.value;save();e.target.blur()});
 
 $('#tripS').addEventListener('change',()=>{S.trip=$('#tripS').value;save();tripStatus()});
-$('#gfx').addEventListener('change',()=>{S.gfx=$('#gfx').value;save();applyGfx()});
+$('#gfx').addEventListener('change',()=>{S.gfx=$('#gfx').value;save();applyGfx();tripStatus()});
 lt.addEventListener('input',()=>{S.lat=+lt.value;save();syncOpts()});
 
 
-setTimeout(()=>initBG(),50);
+setTimeout(()=>applyGfx(),50);// low and potato never compile the shader
 for(const [i,k] of [['vm','vm'],['vs','vs'],['pVm','vm'],['pVs','vs']])$('#'+i).addEventListener('input',e=>{S[k]=+e.target.value;save();applyVol()});
 for(const i of ['vs','pVs'])$('#'+i).addEventListener('change',()=>sfxReady());
 applyVol();

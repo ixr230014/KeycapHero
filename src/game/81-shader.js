@@ -145,7 +145,7 @@ void main(){vec2 u=gl_FragCoord.xy/R,c=u-.5;float K=k,asp=R.x/R.y;vec2 ca2=c*vec
         gl.uniform1i(uQ('ui'),1);gl.uniform1f(uQ('hasUI'),ok);cv.style.opacity=ok?0:1;
         gl.uniform2f(uQ('R'),FW,FH);gl.uniform1f(uQ('t'),this.pt||0);gl.uniform1f(uQ('k'),this.pk||0);gl.uniform1f(uQ('bp'),d.bp);gl.uniform1f(uQ('hue'),d.hue/360);gl.uniform1f(uQ('rip'),d.rip);gl.uniform1f(uQ('hurt'),0);gl.uniform1f(uQ('punch'),d.punch||0);gl.uniform1f(uQ('hold'),d.hold||0);setPal(uQ);gl.uniform1f(uQ('spd'),d.I||0);gl.uniform1f(uQ('hv'),d.hv||0);gl.uniform1f(uQ('lg'),d.lg||0);const hq=d.hq||[0,0,2,0,0,2];gl.uniform4f(uQ('hq0'),hq[0],hq[1],hq[2],hq[3]);gl.uniform2f(uQ('hq1'),hq[4],hq[5]);
         gl.drawArrays(gl.TRIANGLE_STRIP,0,4);gl.activeTexture(gl.TEXTURE0)}};
-    B3o=B3;if(GFX()==='low')B3=null;else cv3.style.opacity=1;
+    B3o=B3;if(GQ()<0)B3=null;else cv3.style.opacity=1;
   }catch(e){console.warn('background shader unavailable',e);BG_ERR=String(e.message||e).slice(0,160);B3=B3o=null}
   b3Loading=false;
 }
@@ -156,6 +156,7 @@ const FX={flames:[],arcs:[],waves:[],kick:0};
 const PN=520,PART=Array.from({length:PN},()=>({x:Math.random(),y:Math.random(),px:0,py:0,h:Math.random()*360,seed:Math.random()*6.28}));
 const hsl=(h,s,l,a)=>{const hh=(((h%360)+360)%360)/360,h2=(PAL3.h0+hh*PAL3.sp*PAL3.dir)*360;return `hsla(${((h2%360)+360)%360},${(s*(.25+.75*PAL3.sat)*(1-.25*HVS)).toFixed(0)}%,${(l*(1-.28*HVS)).toFixed(1)}%,${a})`};
 function hitFx(lanes,jj){
+  if(POT()){if(chart&&chart.drums&&lanes.includes(0))FX.kick=1;return}
   const big=jj==='perfect',m=G?mult():1;
   for(const l of lanes){
     if(B3)B3.hit(LANES[l].c,big);

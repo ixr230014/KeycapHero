@@ -25,7 +25,7 @@ Browser rhythm game: keyboard fret lanes, auto-charting from an mp3 (DSP + in-br
 | 60-game | SFX, sections, Boost phrases, ZONE meter, judging, `start`/`finish`, stray taps |
 | 65-practice | practice mode, Signalsmith/WSOLA stretch (ss.js), loops |
 | 70-band | bandmate highways (`window.__kh.band`), VS CPU, full/compact band view |
-| 80-render | geometry, song seed |
+| 80-render | geometry, song seed, graphics level (`GFX`, `GQ()<0` = low or potato, `POT()` = potato: gate new effects on it). Playfield scale `dpr`, HUD canvas scale `hdp` |
 | 81-shader | WebGL background shader |
 | 82-visualizers | visualizer stack, palettes, themes |
 | 85-hud | visor HUD, gutter slams, `hudClean` |

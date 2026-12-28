@@ -87,7 +87,7 @@ function songSeed(){if(!A||SDA===A)return SDV;SDA=A;let h=2166136261;const nm=(s
   const br=Math.min(1,mean(A.hiE)/(mean(A.rms)+1e-6)*.5),nps=chart&&A.dur?chart.notes.length/A.dur:3;
   SDV=[((A.bpm||120)*.0137+hh)%1,isFinite(br)?br:.5,Math.min(1,nps/8),hh];return SDV}
 function burst(l,n){n=Math.round(n*(GQ()<0?.4:GQ()>0?2:1));for(let i=0;i<n;i++)spark(l,1+Math.random()*1.5)}
-function spark(l,p){if(!geo||!G||G.sparks.length>(GQ()>0?700:320))return;const x=laneX(l,1),a=-Math.PI/2+(Math.random()-.5)*2.2,v=(120+Math.random()*260)*p;
+function spark(l,p){if(!geo||!G||POT()||G.sparks.length>(GQ()>0?700:320))return;const x=laneX(l,1),a=-Math.PI/2+(Math.random()-.5)*2.2,v=(120+Math.random()*260)*p;
   G.sparks.push({x,y:geo.hitY,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1,c:LANES[l].c})}
 function pop(txt,c,sub){if(G)G.pops=[{txt,c,sub:sub||'',life:1}]}
 

@@ -1,19 +1,21 @@
-function draw(t,now){if(hc.width!==Math.round(cw*dpr)||hc.height!==Math.round(ch*dpr)){hc.width=Math.round(cw*dpr);hc.height=Math.round(ch*dpr)}h2.setTransform(1,0,0,1,0,0);h2.clearRect(0,0,hc.width,hc.height);h2.setTransform(dpr,0,0,dpr,0,0);h2.globalAlpha=1;h2.globalCompositeOperation='source-over';draw0(t,now);h2.setTransform(dpr,0,0,dpr,0,0);try{hudClean(Math.min(.05,DTF||.016))}catch(e){console.warn('hud',e)}if(B3&&B3.post){try{B3.post(PD)}catch(e){console.warn(e);cv.style.opacity=1;B3=B3o=null}}else cv.style.opacity=1}
+function draw(t,now){if(hc.width!==Math.round(cw*hdp)||hc.height!==Math.round(ch*hdp)){hc.width=Math.round(cw*hdp);hc.height=Math.round(ch*hdp)}h2.setTransform(1,0,0,1,0,0);h2.clearRect(0,0,hc.width,hc.height);h2.setTransform(hdp,0,0,hdp,0,0);h2.globalAlpha=1;h2.globalCompositeOperation='source-over';draw0(t,now);h2.setTransform(hdp,0,0,hdp,0,0);try{hudClean(Math.min(.05,DTF||.016))}catch(e){console.warn('hud',e)}if(B3&&B3.post){try{B3.post(PD)}catch(e){console.warn(e);cv.style.opacity=1;B3=B3o=null}}else cv.style.opacity=1}
 function draw0(t,now){
   const W=cw,H=ch;geo=mkGeo();const L=geo.L,dtf=Math.min(.05,Math.max(0,(now-lastNow)/1000));lastNow=now;T+=dtf;DTF=dtf;
   g2.setTransform(dpr,0,0,dpr,0,0);
   const live=state==='play'||state==='pause',playing=state==='play';
-  if(playing)an.getByteFrequencyData(fbuf),an.getByteTimeDomainData(tbuf);
+  const pot=POT();if(pot){fbuf.fill(0);tbuf.fill(128)}
+  else if(playing)an.getByteFrequencyData(fbuf),an.getByteTimeDomainData(tbuf);
   else if(!live){fake+=.016;for(let i=0;i<fbuf.length;i++)fbuf[i]=Math.max(0,(150-i*.25)*(.55+.45*Math.sin(fake*2+i*.05)*Math.sin(fake*.7+i*.013)));for(let i=0;i<tbuf.length;i++)tbuf[i]=128+30*Math.sin(i*.02+fake*3)*Math.sin(i*.003+fake)}
   let bass=0,mid=0,hiE=0;for(let i=1;i<8;i++)bass+=fbuf[i];bass/=7*255;for(let i=8;i<90;i++)mid+=fbuf[i];mid/=82*255;for(let i=90;i<400;i++)hiE+=fbuf[i];hiE/=310*255;
   const energy=Math.min(1,bass*.5+mid*.8+hiE*.9);
   // intensity grows with streak and song progress
   const prog=live&&A?Math.max(0,Math.min(1,t/A.dur)):0,stk=G&&live?Math.min(1,G.streak/60):0;
   let I=.18;
-  if(live&&G){const z=G.mu/100,ld=Math.min(1,muRel(t)/1.15),tgt=.08+.92*Math.pow(z,2.4)*(.3+.7*ld)+(G.son?.15:0)+.06*energy;G.Is=G.Is??.1;G.Is+=(Math.min(1,tgt)-G.Is)*Math.min(1,dtf*(tgt>G.Is?1.5:3));I=G.Is}if(RM.matches&&S.trip==='off')I*=.35;if(GQ()>0)I=Math.min(1,I*1.25+.12);
+  if(live&&G){const z=G.mu/100,ld=Math.min(1,muRel(t)/1.15),tgt=.08+.92*Math.pow(z,2.4)*(.3+.7*ld)+(G.son?.15:0)+.06*energy;G.Is=G.Is??.1;G.Is+=(Math.min(1,tgt)-G.Is)*Math.min(1,dtf*(tgt>G.Is?1.5:3));I=G.Is}if(RM.matches&&S.trip==='off')I*=.35;if(GQ()>0)I=Math.min(1,I*1.25+.12);if(pot)I=0;
   // evolving highway bend and slow parallax drift (both scale with intensity)
   HB=W*.015*(.2+.8*I)*(Math.sin(T*.17)*.7+Math.sin(T*.071+2)*.3)*(live?.5+.5*prog:.35);
   const SD=songSeed();PXo=(Math.sin(T*.11)+.6*Math.sin(T*.047+1.3))*(.35+.65*I);PYo=(Math.cos(T*.09+.5)+.5*Math.sin(T*.053))*(.35+.65*I);
+  if(pot)HB=PXo=PYo=0;// potato: straight, still highway
   // beat pulse from the chart's beat grid
   const beats=live&&A?(chart&&chart.beats)||A.beats:null;let bp=0,bi=0;
   if(beats){let lo=0,hi=beats.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(beats[m]<=t)lo=m;else hi=m-1}bi=lo;const d=t-beats[lo];if(d>=0)bp=Math.exp(-d*9)*(lo%4===0?1:.6)}
@@ -22,6 +24,7 @@ function draw0(t,now){
   const cyY=geo.topY+(geo.hitY-geo.topY)*.22;
   tripShow=0;
   if(B3){g2.clearRect(0,0,W,H);try{B3.frame({px:PXo,py:PYo,sd:songSeed(),gr:prog,dt:dtf,k:S.trip==='off'?Math.min(.3,I):S.trip==='always'?Math.max(.8,I):live?Math.max(.12,Math.min(1,I*1.1)):(!$('#optP').hidden||performance.now()<THPV?.5:.22),hue:hue+SD[3]*240+SD[1]*60,bass,hi:hiE,bp})}catch(e){console.warn(e);B3=B3o=null}}
+  else if(pot){g2.fillStyle='#120f0d';g2.fillRect(0,0,W,H)}
   else{
   // ground with pulsing colour wash
   g2.clearRect(0,0,W,H);g2.globalAlpha=1-.8*tripShow;g2.fillStyle='#120f0d';g2.fillRect(0,0,W,H);g2.globalAlpha=1;
@@ -54,8 +57,8 @@ function draw0(t,now){
   if(B3||GQ()>=0){g2.setTransform(dpr,0,0,dpr,-dpr*PXo*3,-dpr*PYo*2);try{vizDraw(W,H,I,bp,bass,hue,dtf,live,cyY)}catch(e){console.warn('viz',e)}}
   // waveform (far layer)
   g2.setTransform(dpr,0,0,dpr,-dpr*PXo*2,-dpr*PYo*1.5);
-  g2.strokeStyle=hsl(hue+40,60,80,.3+.3*I);g2.lineWidth=1.5+bass*2;g2.beginPath();
-  for(let i=0;i<tbuf.length;i+=4){const x=i/tbuf.length*W,y=H*.1+(tbuf[i]-128)/128*H*(.07+.05*I);i?g2.lineTo(x,y):g2.moveTo(x,y)}g2.stroke();
+  if(!pot){g2.strokeStyle=hsl(hue+40,60,80,.3+.3*I);g2.lineWidth=1.5+bass*2;g2.beginPath();
+  for(let i=0;i<tbuf.length;i+=4){const x=i/tbuf.length*W,y=H*.1+(tbuf[i]-128)/128*H*(.07+.05*I);i?g2.lineTo(x,y):g2.moveTo(x,y)}g2.stroke()}
   // highway layer: slight parallax, beat squash
   {const sq=1+.02*bp*I*I,sh=(bp*I*I+(I>.7?(I-.7):0))*(GQ()<0?.3:1),sx2=(Math.random()-.5)*sh,sy2=(Math.random()-.5)*sh;SHK=[sx2,sy2];g2.setTransform(dpr*sq,0,0,dpr*sq,dpr*(PXo*5+sx2+geo.cx*(1-sq)),dpr*(PYo*3+sy2+geo.hitY*(1-sq)))}
   const top=pr(look()),SEG=16,sAt=k=>top.s+(1.25-top.s)*k/SEG,yAt=s2=>geo.hitY-(geo.hitY-geo.topY)*(1-s2)/.75;
@@ -63,7 +66,7 @@ function draw0(t,now){
   const edge=(l,rev,mv)=>{for(let k=0;k<=SEG;k++){const s2=sAt(rev?SEG-k:k),x=laneX(l,s2),y=yAt(s2);k===0&&mv?g2.moveTo(x,y):g2.lineTo(x,y)}};
   g2.fillStyle=B3?'rgba(18,15,13,.92)':'rgba(30,25,21,.9)';g2.beginPath();edge(-.5,false,true);edge(L-.5,true,false);g2.closePath();g2.fill();
   // the highway floor evolves: hue-shifting glow from the far end that deepens with song progress and zone
-  if(live){const hg=g2.createLinearGradient(0,top.y,0,geo.hitY);const hh=hue+prog*220+SD[0]*360;
+  if(live&&!pot){const hg=g2.createLinearGradient(0,top.y,0,geo.hitY);const hh=hue+prog*220+SD[0]*360;
     hg.addColorStop(0,hsl(hh,90,55,.06+.2*I));hg.addColorStop(.45,hsl(hh+60,90,45,.02+.07*I*I));hg.addColorStop(1,hsl(hh+120,90,50,.02+.08*bp*I));g2.fillStyle=hg;g2.fill();
     if(I>.35){g2.save();g2.clip();g2.globalCompositeOperation='lighter';const n=10,ph=(T*(.6+1.2*I))%1;
       for(let k=0;k<n;k++){const f=(k+ph)/n,s2=top.s+(1.25-top.s)*f*f,y=yAt(s2),a=(I-.35)*.5*Math.sin(f*Math.PI);
@@ -86,7 +89,7 @@ function draw0(t,now){
     if(ed&&I>.3&&GQ()>=0){g2.shadowColor=rail;g2.shadowBlur=8+22*I*(.5+bp)}
     g2.beginPath();edge(l-.5,false,true);g2.stroke();g2.shadowBlur=0}
   // speed lines: anime/racing streaks shooting out of the vanishing point
-  if(live){FX.sl=FX.sl||[];const sp2=.4+2.6*I*I;let want=Math.floor(8+220*I*I);while(FX.sl.length<want)FX.sl.push({a:Math.random()*6.283,d:Math.random()*.3,v:.6+Math.random(),w:Math.random()});
+  if(live&&!pot){FX.sl=FX.sl||[];const sp2=.4+2.6*I*I;let want=Math.floor(8+220*I*I);while(FX.sl.length<want)FX.sl.push({a:Math.random()*6.283,d:Math.random()*.3,v:.6+Math.random(),w:Math.random()});
     const vx=geo.cx+HB*.56,vy=top.y,maxR=Math.hypot(W,H);g2.globalCompositeOperation='lighter';
     FX.sl=FX.sl.filter((q,i)=>{q.d+=dtf*q.v*sp2*(.4+q.d*2);if(q.d>1.2){if(i>=want)return false;q.d=0;q.a=Math.random()*6.283;q.v=.6+Math.random()}
       const r1=maxR*q.d*q.d,r2=r1+maxR*(.05+.25*I)*q.d;const ca=Math.cos(q.a),sa=Math.sin(q.a);g2.strokeStyle=q.w<.15?hsl(hue+q.a*57,100,70,.5*I):`rgba(255,255,255,${(.12+.5*I)*Math.min(1,q.d*3)})`;g2.lineWidth=.6+q.d*3*(1+I);
@@ -118,7 +121,7 @@ function draw0(t,now){
   // strike keycaps
   const kw=geo.lw*.8,drums=chart&&chart.drums;
   for(let l=0;l<L;l++){const x=laneX(l,1);press[l]+=((held.has(l)?1:0)-press[l])*.5;
-    if(flash[l]>.01){const fg=g2.createRadialGradient(x,geo.hitY,2,x,geo.hitY,kw*1.2);fg.addColorStop(0,rgba(LANES[l].c,.75*flash[l]));fg.addColorStop(1,rgba(LANES[l].c,0));g2.fillStyle=fg;g2.fillRect(x-kw*1.3,geo.hitY-kw*1.3,kw*2.6,kw*2.6)}
+    if(flash[l]>.01&&!pot){const fg=g2.createRadialGradient(x,geo.hitY,2,x,geo.hitY,kw*1.2);fg.addColorStop(0,rgba(LANES[l].c,.75*flash[l]));fg.addColorStop(1,rgba(LANES[l].c,0));g2.fillStyle=fg;g2.fillRect(x-kw*1.3,geo.hitY-kw*1.3,kw*2.6,kw*2.6)}
     g2.globalAlpha=1;g2.strokeStyle=rgba(LANES[l].c,.9);g2.lineWidth=2.5;rr(x-kw/2-3,geo.hitY-kw*.33-3,kw+6,kw*.66+6,kw*.22);g2.stroke();
     cap(x,geo.hitY,kw,l,LANES[l].k,press[l]>.5,press[l]>.5?1:.55,flash[l]>.4);
     if(drums&&(t<.5||!live)){g2.fillStyle='rgba(246,238,230,.8)';g2.font='500 13px Rubik,sans-serif';g2.textAlign='center';g2.fillText(DRUMN[l],x,geo.hitY-kw*.55)}
@@ -138,7 +141,7 @@ function draw0(t,now){
   g2.globalCompositeOperation='lighter';
   FX.flames=FX.flames.filter(f=>{f.life-=dtf*3.4;if(f.life<=0)return false;flameDraw(f);return true});
   FX.arcs=FX.arcs.filter(a=>{a.life-=dtf*6;if(a.life<=0)return false;arcDraw(a);return true});
-  {const tp=pr(look());
+  if(!pot){const tp=pr(look());
    // glitter: tiny four-point lens flares that pop off hits and halos
    FX.st=(FX.st||[]).filter(q=>{q.life-=dtf*1.7;if(q.life<=0)return false;q.x+=q.vx*dtf;q.y+=q.vy*dtf;q.vy+=260*dtf;q.rot+=dtf*3;const L2=q.sz*(.6+.6*Math.sin(q.life*9+q.rot))*q.life,a=q.life;
      g2.save();g2.translate(q.x,q.y);g2.rotate(q.rot*.3);g2.strokeStyle=`rgba(255,255,255,${a})`;g2.lineWidth=1.2;g2.beginPath();g2.moveTo(-L2*2,0);g2.lineTo(L2*2,0);g2.moveTo(0,-L2*2);g2.lineTo(0,L2*2);g2.stroke();
@@ -164,7 +167,7 @@ function draw0(t,now){
     for(const l of n.lanes){const w1=geo.lw*.12*p1.s*(n.hold?1+.1*Math.sin(now/30):1),w2=geo.lw*.12*p2.s;
       g2.fillStyle=n.st===2||n.drop!=null?'rgba(150,135,120,.35)':rgba(LANES[l].c,n.hold?.95:.7);
       g2.beginPath();g2.moveTo(laneX(l,p1.s)-w1,p1.y);g2.lineTo(laneX(l,p2.s)-w2,p2.y);g2.lineTo(laneX(l,p2.s)+w2,p2.y);g2.lineTo(laneX(l,p1.s)+w1,p1.y);g2.closePath();g2.fill();
-      if(n.hold)HOLDS[l]=1;if(n.hold&&Math.random()<.7)FX.arcs.push({l,life:.6,dir:Math.random()<.5?-1:1,len:.35+Math.random()*.4})}}
+      if(n.hold)HOLDS[l]=1;if(n.hold&&!pot&&Math.random()<.7)FX.arcs.push({l,life:.6,dir:Math.random()<.5?-1:1,len:.35+Math.random()*.4})}}
   // notes, far to near
   for(let i=hi-1;i>=lo;i--){const n=G.notes[i];if(n.st===1)continue;const dt=n.t-t;if(dt<-.25)continue;
     const p=pr(dt);if(p.y>H+20)continue;const al=n.st===2?.3:Math.min(1,(lk-dt)/(lk*.15));
@@ -188,23 +191,23 @@ function draw0(t,now){
   if(S.cover>0){const y0=geo.topY-4,y1=geo.topY+(geo.hitY-geo.topY)*S.cover/100,sOf=y=>1-.75*(geo.hitY-y)/(geo.hitY-geo.topY),s0=sOf(geo.topY),s1=sOf(y1),L2=geo.L;
     g2.fillStyle='#0b0d10';g2.beginPath();g2.moveTo(laneX(-.55,s0),y0);g2.lineTo(laneX(L2-.45,s0),y0);g2.lineTo(laneX(L2-.45,s1),y1);g2.lineTo(laneX(-.55,s1),y1);g2.closePath();g2.fill();
     g2.strokeStyle='#ff2e4d';g2.lineWidth=2;g2.beginPath();g2.moveTo(laneX(-.55,s1),y1);g2.lineTo(laneX(L2-.45,s1),y1);g2.stroke()}
-  if(live){const bs=document.body.style;bs.setProperty('--bp',(bp*I).toFixed(3));bs.setProperty('--sk',(Math.sin(T*1.3)*4*I*I+Math.sin(T*7.1)*2*I*I*bp).toFixed(2));bs.setProperty('--gl',I.toFixed(3));bs.setProperty('--hu',Math.round(hue*2+prog*200)%360)}
+  if(live&&!pot){const bs=document.body.style;bs.setProperty('--bp',(bp*I).toFixed(3));bs.setProperty('--sk',(Math.sin(T*1.3)*4*I*I+Math.sin(T*7.1)*2*I*I*bp).toFixed(2));bs.setProperty('--gl',I.toFixed(3));bs.setProperty('--hu',Math.round(hue*2+prog*200)%360)}
   // HUD layer: nearest, so it drifts the most
-  h2.setTransform(dpr,0,0,dpr,dpr*PXo*8,dpr*PYo*5);
+  h2.setTransform(hdp,0,0,hdp,hdp*PXo*8,hdp*PYo*5);
   // gauge
   if(G.gauge){hudT(Math.min(W-26,laneX(geo.L-.5,1)+66),0);const gx=Math.min(W-26,laneX(geo.L-.5,1)+66),gy=geo.topY+20,gh=geo.hitY-geo.topY-20,v=G.gauge.v/100,hard=G.gauge.hard;
     h2.fillStyle='rgba(8,10,12,.8)';h2.fillRect(gx-8,gy-4,16,gh+8);
     const segs=40;for(let i=0;i<segs;i++){const on=(i+.5)/segs<=v,y=gy+gh-(i+1)*gh/segs;h2.fillStyle=on?(hard?(v<.25?'#ff2e4d':'#f2c200'):(i/segs>=.8?'#ff2e4d':'#7ff6ff')):'#1c2329';{const wb=Math.sin(i*.45+T*5)*1.8*I*(on?1:.3),ww=10*(1+(on?.3*bp*I:0));h2.fillRect(gx-ww/2+wb,y+1,ww,gh/segs-2)}}
     if(!hard){const y=gy+gh*.2;h2.fillStyle='#ffffff';h2.fillRect(gx-10,y-1,20,2)}
     h2.fillStyle='#e8edf2';h2.font="13px 'Share Tech Mono',monospace";h2.textAlign='center';h2.fillText(Math.round(G.gauge.v)+'%',gx,gy-10)}
-  h2.setTransform(dpr,0,0,dpr,dpr*PXo*8,dpr*PYo*5);
+  h2.setTransform(hdp,0,0,hdp,hdp*PXo*8,hdp*PYo*5);
   g2.setTransform(dpr,0,0,dpr,dpr*PXo*8,dpr*PYo*5);
   // embers
   g2.globalCompositeOperation='lighter';
   G.sparks=G.sparks.filter(s=>{s.life-=dtf*1.8;s.x+=s.vx*dtf;s.y+=s.vy*dtf;s.vy+=900*dtf;
     if(s.life<=0)return false;g2.fillStyle=s.life>.6?`rgba(255,236,190,${s.life})`:rgba(s.c,s.life);g2.fillRect(s.x-1.5,s.y-1.5,3,3);return true});
   g2.globalCompositeOperation='source-over';
-  h2.setTransform(dpr,0,0,dpr,dpr*PXo*8,dpr*PYo*5);
+  h2.setTransform(hdp,0,0,hdp,hdp*PXo*8,hdp*PYo*5);
   // judgment pops
   G.pops=G.pops.filter(p=>{p.life-=dtf*1.6;if(p.life<=0)return false;
     const fs=Math.round(Math.min(38,geo.lw*.5)),y=geo.hitY-geo.lw*1.6,fresh=p.life>.94;
@@ -252,7 +255,7 @@ function draw0(t,now){
     }
   {const ss=A&&A.secs;if(ss){let k=-1;for(let i=0;i<ss.length;i++)if(t>=ss[i].t0-.05)k=i;if(k!==G.secI){G.secI=k;if(k>=0)G.secB={txt:ss[k].label,life:1}}}
    if(G.secB){G.secB.life-=dtf*.45;if(G.secB.life<=0)G.secB=null}}
-  h2.setTransform(dpr,0,0,dpr,0,0);
+  h2.setTransform(hdp,0,0,hdp,0,0);
   if(t<0){h2.fillStyle='#f6eee6';h2.font='800 56px Rubik,sans-serif';h2.textAlign='center';h2.fillText(Math.ceil(-t),geo.cx,H*.4)}
   if(G.cd){const cdv=G.cd,el=(performance.now()-cdv.t0)/1000,k=Math.floor(el/cdv.b),f=el/cdv.b-k,txt=k<cdv.n?String(cdv.n-k):'GO';
     h2.save();h2.translate(geo.cx,H*.42);const sc=1.6-.6*Math.min(1,f*4);h2.scale(sc,sc);h2.globalAlpha=Math.max(0,1-f*.9);h2.textAlign='center';h2.textBaseline='middle';h2.font="italic 900 96px 'Barlow Condensed',Rubik,sans-serif";
@@ -261,15 +264,18 @@ function draw0(t,now){
 }
 function hud(){
   const j=G?G.j:null,tot=j?JK.reduce((a,k)=>a+j[k],0):0;
-  $('#hScore').textContent=G?Math.floor(G.score).toLocaleString():'0';
-  $('#hStreak').textContent=G?G.streak:'0';$('#hMult').textContent='×'+(G?mult():1);
-  $('#hAcc').textContent=tot?(G.w/tot*100).toFixed(2)+'%':'–';
+  const set=(q,v)=>{const el=$(q);if(el.textContent!==v)el.textContent=v};// untouched text costs no layout
+  set('#hScore',G?Math.floor(G.score).toLocaleString():'0');
+  set('#hStreak',G?String(G.streak):'0');set('#hMult','×'+(G?mult():1));
+  set('#hAcc',tot?(G.w/tot*100).toFixed(2)+'%':'–');
 }
 function loop(now){
   requestAnimationFrame(loop);if(!cw)return;const ig=state==='play'||state==='pause';if(document.body.classList.contains('ingame')!==ig)document.body.classList.toggle('ingame',ig);if(splitRun&&!ig)return;
   let t=0;
-  if(state==='play'&&G){t=songTime();update(t);hud();if(G.practice)pracHead(t);$('#prog i').style.width=Math.max(0,Math.min(100,t/A.dur*100))+'%'}
+  if(state==='play'&&G){t=songTime();update(t);hud();if(G.practice)pracHead(t);{const w=Math.max(0,Math.min(100,t/A.dur*100));$('#prog i').style.width=(POT()?Math.round(w*2)/2:w)+'%'}}
   else if(state==='pause'&&G)t=G.pauseT;
+  // potato: about 10 fps in menus, at most about 80 in a song; judging above still runs every frame
+  if(POT()&&now-lastNow<(ig?12:95))return;
   draw(t,now);
 }
 
