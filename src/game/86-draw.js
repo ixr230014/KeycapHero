@@ -121,7 +121,7 @@ function draw0(t,now){
   // strike keycaps
   const kw=geo.lw*.8,drums=chart&&chart.drums;
   for(let l=0;l<L;l++){const x=laneX(l,1);press[l]+=((held.has(l)?1:0)-press[l])*.5;
-    if(flash[l]>.01&&!pot){const fg=g2.createRadialGradient(x,geo.hitY,2,x,geo.hitY,kw*1.2);fg.addColorStop(0,rgba(LANES[l].c,.75*flash[l]));fg.addColorStop(1,rgba(LANES[l].c,0));g2.fillStyle=fg;g2.fillRect(x-kw*1.3,geo.hitY-kw*1.3,kw*2.6,kw*2.6)}
+    if(flash[l]>(pot?.1:.01)){const fg=g2.createRadialGradient(x,geo.hitY,2,x,geo.hitY,kw*1.2);fg.addColorStop(0,rgba(LANES[l].c,.75*flash[l]));fg.addColorStop(1,rgba(LANES[l].c,0));g2.fillStyle=fg;g2.fillRect(x-kw*1.3,geo.hitY-kw*1.3,kw*2.6,kw*2.6)}
     g2.globalAlpha=1;g2.strokeStyle=rgba(LANES[l].c,.9);g2.lineWidth=2.5;rr(x-kw/2-3,geo.hitY-kw*.33-3,kw+6,kw*.66+6,kw*.22);g2.stroke();
     cap(x,geo.hitY,kw,l,LANES[l].k,press[l]>.5,press[l]>.5?1:.55,flash[l]>.4);
     if(drums&&(t<.5||!live)){g2.fillStyle='rgba(246,238,230,.8)';g2.font='500 13px Rubik,sans-serif';g2.textAlign='center';g2.fillText(DRUMN[l],x,geo.hitY-kw*.55)}
@@ -141,16 +141,18 @@ function draw0(t,now){
   g2.globalCompositeOperation='lighter';
   FX.flames=FX.flames.filter(f=>{f.life-=dtf*3.4;if(f.life<=0)return false;flameDraw(f);return true});
   FX.arcs=FX.arcs.filter(a=>{a.life-=dtf*6;if(a.life<=0)return false;arcDraw(a);return true});
-  if(!pot){const tp=pr(look());
+  if(!pot){
    // glitter: tiny four-point lens flares that pop off hits and halos
    FX.st=(FX.st||[]).filter(q=>{q.life-=dtf*1.7;if(q.life<=0)return false;q.x+=q.vx*dtf;q.y+=q.vy*dtf;q.vy+=260*dtf;q.rot+=dtf*3;const L2=q.sz*(.6+.6*Math.sin(q.life*9+q.rot))*q.life,a=q.life;
      g2.save();g2.translate(q.x,q.y);g2.rotate(q.rot*.3);g2.strokeStyle=`rgba(255,255,255,${a})`;g2.lineWidth=1.2;g2.beginPath();g2.moveTo(-L2*2,0);g2.lineTo(L2*2,0);g2.moveTo(0,-L2*2);g2.lineTo(0,L2*2);g2.stroke();
      g2.strokeStyle=rgba(q.c,.7*a);g2.lineWidth=.8;g2.beginPath();g2.moveTo(-L2,-L2);g2.lineTo(L2,L2);g2.moveTo(L2,-L2);g2.lineTo(-L2,L2);g2.stroke();
      const fg=g2.createRadialGradient(0,0,0,0,0,L2*1.2);fg.addColorStop(0,`rgba(255,255,255,${.9*a})`);fg.addColorStop(1,rgba(q.c,0));g2.fillStyle=fg;g2.beginPath();g2.arc(0,0,L2*1.2,0,6.283);g2.fill();g2.restore();return true});
-   // shock rings at the keycap
-   FX.rg=(FX.rg||[]).filter(q=>{q.life-=dtf*2.6;if(q.life<=0)return false;const e=1-q.life,x=laneX(q.l,1),R=geo.lw*(.4+1.6*e)*(q.big?1.4:1);
+   }
+  // shock rings at the keycap
+  FX.rg=(FX.rg||[]).filter(q=>{q.life-=dtf*2.6;if(q.life<=0)return false;const e=1-q.life,x=laneX(q.l,1),R=geo.lw*(.4+1.6*e)*(q.big?1.4:1);
      g2.strokeStyle=hsl(hue+q.l*50,100,72,.8*q.life);g2.lineWidth=(q.big?5:3)*q.life+1;g2.beginPath();g2.ellipse(x,geo.hitY,R,R*.38,0,0,6.283);g2.stroke();
      if(q.big){g2.strokeStyle=`rgba(255,255,255,${.6*q.life})`;g2.lineWidth=1.5;g2.beginPath();g2.ellipse(x,geo.hitY,R*.7,R*.27,0,0,6.283);g2.stroke()}return true});
+  if(!pot){const tp=pr(look());
    // sustains: a roaring beam, spinning halo and rising embers while held
    for(let l=0;l<L;l++){HOLDS[l]*=Math.pow(.001,dtf);const hv=HOLDS[l];if(hv<.03)continue;const c=LANES[l].c,x0=laneX(l,1),x1=laneX(l,tp.s),fl2=.75+.25*Math.sin(T*37+l);
      const w0=geo.lw*(.3+.08*Math.sin(T*23+l))*hv,gg=g2.createLinearGradient(0,geo.hitY,0,tp.y);gg.addColorStop(0,`rgba(255,255,255,${.6*hv*fl2})`);gg.addColorStop(.15,rgba(c,.5*hv));gg.addColorStop(1,rgba(c,0));

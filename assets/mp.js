@@ -266,6 +266,7 @@ async function shareSong(){
   if(packed.raw!==raw)msg('Preparing the song to send…');
   const bytes=await songPack();if(!MP.active||MP.songRaw!==raw)return;
   if(bytes.byteLength>MAXB){msg('This song is too large to send.');return}
+  if(K.A.light&&!(K.TAB&&K.TAB.T.fr)){msg('Listening to the song first…');await K.fullA();if(!MP.active||MP.songRaw!==raw)return} // charts made from the audio need it analyzed
   MP.parts=hostParts().map(p=>({id:p.id,label:p.label,set:p.set}));
   const L=lobby.get();const round=(L.round||0)+1;MP.round=round;MP.res={};
   await lobby.set({...L,phase:'lobby',round,song:{name:K.song.name,size:bytes.byteLength,dur:K.A.dur},parts:MP.parts.map(({id,label})=>({id,label})),startAt:0});
@@ -292,7 +293,10 @@ async function requestChart(){
   if(!MP.active||MP.host||!K.A||!K.song)return;const L=lobby.get(),mine=me.get();if(!L?.song||!mine.part)return;
   const seq=++reqSeq;setMe({status:'loading'});
   try{const r=JSON.parse(await acts.chart.request({part:mine.part,diff:mine.diff},{target:L.hostPeer,timeoutMs:20000}));
-    if(seq!==reqSeq)return;if(r.err)throw new Error(r.err);MP.myChart=r;K.chart=r;K.S.diff=r.diff;setMe({status:'ready'});msg('Ready. Waiting for the host to start.')}
+    if(seq!==reqSeq)return;if(r.err)throw new Error(r.err);
+    // a Clone Hero chart brings its own beats; every other kind leans on the analyzed ones
+    if(K.A.light){if(/^chart /.test(r.focus||'')&&r.beats){K.A.beats=r.beats;K.A.bpm=60/r.beat}else{await K.fullA();if(seq!==reqSeq||!MP.active)return}}
+    MP.myChart=r;K.chart=r;K.S.diff=r.diff;setMe({status:'ready'});msg('Ready. Waiting for the host to start.')}
   catch(e){if(seq!==reqSeq)return;setMe({status:'error'});msg('Could not get your chart: '+e.message)}
 }
 

@@ -156,8 +156,9 @@ const FX={flames:[],arcs:[],waves:[],kick:0};
 const PN=520,PART=Array.from({length:PN},()=>({x:Math.random(),y:Math.random(),px:0,py:0,h:Math.random()*360,seed:Math.random()*6.28}));
 const hsl=(h,s,l,a)=>{const hh=(((h%360)+360)%360)/360,h2=(PAL3.h0+hh*PAL3.sp*PAL3.dir)*360;return `hsla(${((h2%360)+360)%360},${(s*(.25+.75*PAL3.sat)*(1-.25*HVS)).toFixed(0)}%,${(l*(1-.28*HVS)).toFixed(1)}%,${a})`};
 function hitFx(lanes,jj){
-  if(POT()){if(chart&&chart.drums&&lanes.includes(0))FX.kick=1;return}
   const big=jj==='perfect',m=G?mult():1;
+  // potato keeps the hit burst itself (flame, ring, sparks, glow) and drops the extras around it
+  if(POT()){for(const l of lanes){FX.flames.push({l,life:1,big,seed:Math.random()*100});(FX.rg=FX.rg||[]).push({l,life:1,big})}if(chart&&chart.drums&&lanes.includes(0))FX.kick=1;return}
   for(const l of lanes){
     if(B3)B3.hit(LANES[l].c,big);
     if(chart&&chart.drums&&l===0){FX.kick=1;FX.waves.push({life:1,k:true});for(let q=1;q<geo.L;q++)burst(q,3)}

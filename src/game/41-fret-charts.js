@@ -36,9 +36,10 @@ const chIni=L=>{const i=L.find(y=>/^song\.ini$/i.test(y.f.name));return i?i.f.te
 function iniRead(s){const m={};for(const l of s.split(/\r?\n/)){const q=l.match(/^\s*([^=;[]+?)\s*=\s*(.*?)\s*$/);if(q)m[q[1].toLowerCase()]=q[2]}return m}
 // both readers return {res, tempos:[[tick,bpm]], sigs:[[tick,num,den]], meta, tr:{part:{dk:[[tick,code,len]]}}, sp:{part:[[tick,len]]}, snap}
 function chartRead(txt){
-  const R={res:192,tempos:[],sigs:[],meta:{},tr:{},sp:{},snap:0},INS={Single:'gtr',DoubleGuitar:'coop',DoubleRhythm:'rhy',DoubleBass:'bass',Keyboard:'keys',Drums:'drums'};let sec='';
+  const R={res:192,tempos:[],sigs:[],meta:{},tr:{},sp:{},snap:0,secs:[]},INS={Single:'gtr',DoubleGuitar:'coop',DoubleRhythm:'rhy',DoubleBass:'bass',Keyboard:'keys',Drums:'drums'};let sec='';
   for(const raw of txt.replace(/^\uFEFF/,'').split(/\r?\n/)){const l=raw.trim();let m;if((m=l.match(/^\[(.+)\]$/))){sec=m[1];continue}
     if(sec==='Song'){if((m=l.match(/^(\w+)\s*=\s*"?(.*?)"?$/)))R.meta[m[1].toLowerCase()]=m[2];continue}
+    if(sec==='Events'){if((m=l.match(/^(\d+)\s*=\s*E\s+"?\[?(?:section|prc)[ _](.+?)\]?"?$/)))R.secs.push([+m[1],m[2]]);continue}
     if(!(m=l.match(/^(\d+)\s*=\s*(\w+)\s+(\d+)(?:\s+(\d+))?/)))continue;const k=+m[1],a=+m[3],b=+(m[4]||0);
     if(sec==='SyncTrack'){if(m[2]==='B')R.tempos.push([k,a/1000]);else if(m[2]==='TS')R.sigs.push([k,a,m[4]?2**b:4]);continue}
     const q=sec.match(/^(Expert|Hard|Medium|Easy)(\w+)$/),pt=q&&INS[q[2]];if(!pt)continue;const dk=q[1].toLowerCase();
@@ -47,12 +48,12 @@ function chartRead(txt){
   R.res=+R.meta.resolution||192;return R}
 function midRead(u){
   const v=new DataView(u.buffer,u.byteOffset,u.byteLength),td=new TextDecoder(),id=p=>td.decode(u.subarray(p,p+4));if(id(0)!=='MThd')throw new Error('Not a MIDI file.');
-  const R={res:v.getUint16(12)||480,tempos:[],sigs:[],meta:{},tr:{},sp:{},snap:0},NM={'PART GUITAR':'gtr','T1 GEMS':'gtr','PART GUITAR COOP':'coop','PART RHYTHM':'rhy','PART BASS':'bass','PART KEYS':'keys','PART DRUMS':'drums','PART DRUM':'drums'};
+  const R={res:v.getUint16(12)||480,tempos:[],sigs:[],meta:{},tr:{},sp:{},snap:0,secs:[]},NM={'PART GUITAR':'gtr','T1 GEMS':'gtr','PART GUITAR COOP':'coop','PART RHYTHM':'rhy','PART BASS':'bass','PART KEYS':'keys','PART DRUMS':'drums','PART DRUM':'drums'};
   R.snap=Math.round(R.res/48);let p=8+v.getUint32(4);
   while(p+8<=u.length){const isT=id(p)==='MTrk',end=Math.min(u.length,p+8+v.getUint32(p+4));p+=8;if(!isT){p=end;continue}
     let k=0,st=0,name='',opens=false;const on={},ns=[],sx=[],sxOn={},vl=()=>{let x=0,b;do{b=u[p++];x=x*128+(b&127)}while(b&128&&p<end);return x};
     while(p<end){k+=vl();if(u[p]&128)st=u[p++];
-      if(st===255){const ty=u[p++],l=vl(),d=u.subarray(p,p+l);p+=l;if(ty===81)R.tempos.push([k,6e7/((d[0]<<16)|(d[1]<<8)|d[2])]);else if(ty===88)R.sigs.push([k,d[0],2**d[1]]);else if(ty===3)name=td.decode(d).trim();else if(/ENHANCED_OPENS/.test(td.decode(d)))opens=true;continue}
+      if(st===255){const ty=u[p++],l=vl(),d=u.subarray(p,p+l);p+=l;if(ty===81)R.tempos.push([k,6e7/((d[0]<<16)|(d[1]<<8)|d[2])]);else if(ty===88)R.sigs.push([k,d[0],2**d[1]]);else if(ty===3)name=td.decode(d).trim();else{const s=td.decode(d),q=name==='EVENTS'&&s.match(/^\[?(?:section|prc)[ _](.+?)\]?$/);if(q)R.secs.push([k,q[1]]);else if(/ENHANCED_OPENS/.test(s))opens=true}continue}
       if(st===240||st===247){const l=vl(),d=u.subarray(p,p+l);p+=l;if(d[0]===80&&d[1]===83&&d[3]===0&&d[5]===1){if(d[6])sxOn[d[4]]=k;else if(sxOn[d[4]]!=null){sx.push([d[4],sxOn[d[4]],k]);delete sxOn[d[4]]}}continue}
       const h=st&240;if(h===192||h===208){p++;continue}const a=u[p++],b=u[p++];
       if(h===144&&b){if(on[a]==null)on[a]=k}else if((h===128||h===144)&&on[a]!=null){ns.push([on[a],a,k-on[a]]);delete on[a]}}
@@ -87,7 +88,8 @@ function chBuild(R,ini){
   fr.drSp=spS(R.sp.drums);
   const top=DKS.find(d=>fr.dr[d]);if(!top&&!Object.keys(fr.parts).length)throw new Error('It has no five-fret or drum part.');
   const beats=[];for(let k=0;k<=last+4*res;k+=res)beats.push(sec(k));
-  return {fr,off,title:fr.title,artist:fr.artist,tracks:[],beats,bars:[],drums:top?fr.dr[top].map(([t,key,metric])=>({t,key,s:1,metric})):[]}}
+  const secs=R.secs.sort((a,b)=>a[0]-b[0]).map(([k,s])=>[sec(k),s.replace(/_/g,' ').trim().toUpperCase().slice(0,18)]);
+  return {fr,off,secs,aud:(m.musicstream||'').split(/[\\/]/).pop().toLowerCase(),title:fr.title,artist:fr.artist,tracks:[],beats,bars:[],drums:top?fr.dr[top].map(([t,key,metric])=>({t,key,s:1,metric})):[]}}
 const chParse=(name,u,ini)=>chBuild(/\.chart$/i.test(name)?chartRead(chText(u)):midRead(u),ini);
 // one chart file, .zip or folder ({name, L}) -> T, plus whatever came along inside an .sng
 async function chRead(f){
@@ -103,6 +105,9 @@ const chFrom=(d,dk)=>d[dk]?dk:DKS.slice(0,DKS.indexOf(dk)).reverse().find(k=>d[k
 function chLabel(){const fr=TAB.T.fr,dr=S.inst==='drums'||!chPart(),d=dr?fr.dr:chPart().d,k=chFrom(d,S.diff),by=fr.charter?', charted by '+fr.charter:'';
   return `Clone Hero chart: ${dr?'Drums':chPart().n}${by}${k===S.diff?'':`. No ${S.diff} chart in the file, so this one is made from ${k}`}`}
 const chBeats=()=>{const W=TAB.align.warp,nd=(S.nudge||0)/1000,bt=TAB.T.beats.map(t=>W(t)+nd),d=bt.slice(1).map((t,i)=>t-bt[i]).sort((a,b)=>a-b);return {at:t=>W(t)+nd,has:t=>!(TAB.align.cut||[]).some(c=>t>=c[0]&&t<c[1]),bt,beat:d[d.length>>1]||.5}};
+// with no audio analysis, the song's beat grid and section names come from the chart
+function chGrid(){const {at,bt,beat}=chBeats(),L=(TAB.T.secs||[]).map(([t,s])=>[Math.max(0,at(t)),s]).filter((x,i,q)=>x[0]<A.dur-1&&!(q[i+1]&&q[i+1][0]<=x[0]));A.beats=bt;A.bpm=60/beat;delete A.secs;
+  if(L.length>1)A.secs=L.map(([t,s],i)=>({t0:t,t1:i+1<L.length?L[i+1][0]:A.dur,label:s,name:/CHORUS/.test(s)?'CHORUS':/SOLO/.test(s)?'SOLO':s}))}
 // the chart's own star power phrases become the Boost phrases
 function chPhrases(ch,sp,at){let id=0;for(const [a,b] of sp||[]){const ns=ch.notes.filter(n=>n.t>=at(a)-.002&&n.t<at(b)-.002);if(!ns.length)continue;for(const n of ns)n.sp=id;id++}
   if(id>=3){ch.spDone=true;ch.spN=id}else for(const n of ch.notes)delete n.sp}
@@ -204,7 +209,7 @@ async function chSongs(L){
     try{setStatus('Reading '+x.f.name,0);await tick();let T,au,art,sure=true;
       if(sng){const r=await chRead(x.f);T=r.T;const an=Object.keys(r.files).filter(n=>AUX.test(n)),st=an.filter(n=>STEMRX.test(n));au=(st.length?st:an.filter(n=>!/^(preview|crowd)/.test(n)).slice(0,1)).map(n=>({n,get:async()=>buf(r.files[n]())}));const c=Object.keys(r.files).find(n=>/^album\.(jpe?g|png)$/.test(n));if(c)art=new Blob([r.files[c]()])}
       else{dirs.add(x.dir);const sib=L.filter(y=>y.dir===x.dir);T=chParse(x.f.name,new Uint8Array(await x.f.arrayBuffer()),await chIni(sib));
-        let a=sib.filter(y=>STEMRX.test(y.f.name)&&AUX.test(y.f.name));if(!a.length){a=sib.filter(y=>AUX.test(y.f.name)&&!/^(preview|crowd)/i.test(y.f.name)).slice(0,1);sure=false}
+        let a=sib.filter(y=>STEMRX.test(y.f.name)&&AUX.test(y.f.name));if(!a.length){a=sib.filter(y=>AUX.test(y.f.name)&&y.f.name.toLowerCase()===T.aud);if(!a.length){a=sib.filter(y=>AUX.test(y.f.name)&&!/^(preview|crowd)/i.test(y.f.name)).slice(0,1);sure=false}}
         a.forEach(y=>used.add(y.f));au=a.map(y=>({n:y.f.name,get:()=>y.f.arrayBuffer()}));const c=sib.find(y=>/^album\.(jpe?g|png)$/i.test(y.f.name));if(c)art=new Blob([await c.f.arrayBuffer()])}
       jobs.push({x,T,au,art,sure})}catch(e){console.error(e);bad.push(x.f.name+': '+e.message)}}
   if(!jobs.length&&!bad.length&&!L.some(x=>AUX.test(x.f.name)))bad.push('No songs or charts found there.');

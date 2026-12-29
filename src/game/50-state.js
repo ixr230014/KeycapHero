@@ -11,6 +11,23 @@ const fmtT=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
 const show=id=>{for(const p of ['#setup','#pause','#results','#calibP','#optP','#nkroP','#keysP'])$(p).hidden=p!==id;{const ho=document.getElementById('hOpts');if(ho)ho.hidden=!id||id==='#optP'}if(id==='#results'||id==='#setup'){const tb=document.getElementById('tbar');if(tb)tb.hidden=true}if(id==='#results'){$('#plNextB').hidden=!(PL&&(S.pl||[])[PL.i+1]);const e=song&&libFind(song.name);if(e){e.plays=(e.plays||0)+1;libSave()}}if(id==='#setup')setTimeout(()=>{try{libRender();onArt()}catch(e){}},0)};
 
 let loadN=0;
+/* A finished chart needs no audio analysis, so a song starts with a light A (A.light: length and loudness only) when a saved
+   Clone Hero chart comes with it or nothing is picked yet. fullA fills in the rest the first time a chart is made from the audio. */
+function lightOk(){let c=null;try{c=savedTab()}catch(e){}if(c&&c.T&&c.al)return !!(c.T.fr&&c.al.av6);return !PL&&!splitSaved()}
+function lightA(b){
+  const fps=22050/256,hop=b.sampleRate/fps,n=Math.max(2,Math.floor(b.length/hop)),x=b.getChannelData(0),y=b.getChannelData(b.numberOfChannels>1?1:0),rms=new Float32Array(n),hiE=new Float32Array(n);
+  for(let f=0;f<n;f++){let s=0,h=0,p=null,c=0;for(let i=Math.floor(f*hop),e=Math.min(b.length,Math.floor((f+1)*hop));i<e;i++){const v=(x[i]+y[i])/2;s+=v*v;if(p!=null)h+=(v-p)**2;p=v;c++}rms[f]=Math.sqrt(s/(c||1));hiE[f]=Math.sqrt(h/(c||1))}
+  const N=600,ov=new Float32Array(N);let m=1e-6;for(let i=0;i<N;i++){for(let k=Math.floor(i*n/N),e=Math.max(k+1,Math.floor((i+1)*n/N));k<e;k++)ov[i]=Math.max(ov[i],rms[k]||0);m=Math.max(m,ov[i])}for(let i=0;i<N;i++)ov[i]/=m;
+  return {light:true,dur:b.duration,fps,rms,hiE,ov,beats:[],bpm:0,lat:0}}
+async function deepA(b,name,id){
+  let heard=false;const pit=songPitch(b,name,p=>{if(id!==loadN)throw new Error('another song');if(heard)setStatus(`Listening for the notes, ${Math.round(p*100)}%`,p)}).catch(e=>{if(id===loadN)console.warn('pitch detection failed, using the simple detector',e);return null});
+  const an=await analyze(b,(p,m)=>{if(id===loadN)setStatus(m,p)});if(id!==loadN)return null;
+  heard=true;an.pit=await Promise.race([pit,new Promise(r=>setTimeout(r,60000,null))]);return an}
+let fullRun=null;
+function fullA(){
+  if(!A||!A.light)return Promise.resolve();if(fullRun&&fullRun.a===A)return fullRun.p;const a=A,id=loadN,run={a};fullRun=run;
+  return run.p=deepA(song.buffer,song.name,id).then(an=>{if(!an||id!==loadN)return;delete a.secs;delete a.heavy;Object.assign(a,an,{light:false});if(state==='ready')rechart()})
+    .catch(e=>{console.error(e);if(id===loadN)setStatus('This song could not be analyzed: '+(e.message||e),0)}).finally(()=>{if(fullRun===run)fullRun=null})}
 async function loadBuffer(buf,name){
   const id=++loadN;if(splitRun&&JOB)JOB.cancel=true;song=null;A=null;chart=null;clearTab();srcAsk(false);$('#paths').hidden=$('#play').hidden=true;$('#go').disabled=true;$('#sum').hidden=true;
   try{
@@ -19,11 +36,9 @@ async function loadBuffer(buf,name){
     let art=null;try{if(buf instanceof ArrayBuffer)art=id3Art(buf)}catch(e){}
     const b=buf instanceof AudioBuffer?buf:await c.decodeAudioData(buf);if(id!==loadN)return;
     song={buffer:b,name,norm:loudNorm(b),art:art?URL.createObjectURL(art):null};if(art)artHues(art).then(h=>{if(song&&song.buffer===b){song.artH=h;onArt()}}).catch(()=>{});onArt();document.__songbuf=b;applyVol();
-    const t=performance.now();
-    let heard=false;const pit=songPitch(b,name,p=>{if(id!==loadN)throw new Error('another song');if(heard)setStatus(`Listening for the notes, ${Math.round(p*100)}%`,p)}).catch(e=>{if(id===loadN)console.warn('pitch detection failed, using the simple detector',e);return null});
-    const an=await analyze(b,(p,m)=>{if(id===loadN)setStatus(m,p)});if(id!==loadN)return;
-    heard=true;an.pit=await Promise.race([pit,new Promise(r=>setTimeout(r,60000,null))]);if(id!==loadN)return;A=an;
-    setStatus(`Charted in ${((performance.now()-t)/1000).toFixed(1)} s. Press Start or Space.`,1);
+    const t=performance.now(),light=lightOk();
+    const an=light?lightA(b):await deepA(b,name,id);if(id!==loadN)return;A=an;
+    setStatus(light?'Chart loaded. Press Start or Space.':`Charted in ${((performance.now()-t)/1000).toFixed(1)} s. Press Start or Space.`,1);
     restoreTab();aiRestore();splitRestore();if(!TAB&&(A.split||PL))S.focus='split';rechart();state='ready';
   }catch(err){if(id!==loadN)return;console.error(err);setStatus('This file could not be decoded. Try an mp3, wav or ogg.',0);state='idle'}
 }
@@ -44,6 +59,7 @@ function srcAsk(on){$('#srcAsk').hidden=!on;$('#paths').classList.toggle('ask',o
 function rechart(){
   updateControls();if(!A)return;srcAsk(srcOpen());if(srcOpen()){chart=null;$('#sum').hidden=true;$('#play').hidden=true;$('#go').disabled=true;if(!song.tabBusy)setStatus('Pick how to chart this song: load a tab or chart file, or use the AI split.',1);return}
   const fo=effFocus();
+  if(A.light&&fo!=='tab'){chart=null;$('#sum').hidden=true;$('#go').disabled=true;fullA();return}
   if(fo==='split'&&!A.split){chart=S.inst==='drums'?audioDrumChart(A,S.diff):A.qsplit?splitChart(S.diff,A.qsplit):buildChart(A,S.diff,'guitar');runSplit();if(S.inst!=='drums')quickAuto()}
   else if(fo==='split')chart=splitChart(S.diff);
   else if(S.inst==='drums')chart=fo==='tab'?tabDrumChart(S.diff):audioDrumChart(A,S.diff);

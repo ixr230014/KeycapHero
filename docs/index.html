@@ -844,7 +844,8 @@ const SPARTS={auto:'Auto mix',melody:'Guitars (harmony + melody)',vocals:'Vocal 
 const splitHas=(sp,k)=>!!(sp&&sp.ev&&sp.ev[k]&&sp.ev[k].length),splitPicks=sp=>['auto',...['melody','vocals','bass','drums'].filter(k=>splitHas(sp,k))];
 const SPLITV=2,splitKey=m=>'kh-split1:'+(m&&m!=='best'?m+':':'')+song.name,stemKey=(m,b)=>({best:'v1:',fast:'f1:',quick:'q1:'}[m])+song.name+':'+Math.round(b.duration*10);
 const splitMs=()=>S.splitM==='auto'||!S.splitM?['best','fast']:[S.splitM];
-function splitRestore(){setTimeout(loadCancel,0);for(const m of splitMs())try{const c=JSON.parse(localStorage.getItem(splitKey(m))||'null');if(c&&c.v===SPLITV){A.split={...c,m};return}}catch(e){}}
+function splitSaved(){for(const m of splitMs())try{const c=JSON.parse(localStorage.getItem(splitKey(m))||'null');if(c&&c.v===SPLITV)return {...c,m}}catch(e){}return null}
+function splitRestore(){setTimeout(loadCancel,0);const c=splitSaved();if(c)A.split=c}
 let gpuP=null;const hasGPU=()=>gpuP||(gpuP=(async()=>{try{const a=await navigator.gpu?.requestAdapter();return !!a&&!a.info?.isFallbackAdapter&&a.info?.architecture!=='swiftshader'}catch(e){return false}})());
 // quick split without AI: harmonic/percussive medians, centre-panned energy and frequency bands, streamed frame by frame
 async function quickStems(buf,prog){
@@ -1462,9 +1463,10 @@ const chIni=L=>{const i=L.find(y=>/^song\.ini$/i.test(y.f.name));return i?i.f.te
 function iniRead(s){const m={};for(const l of s.split(/\r?\n/)){const q=l.match(/^\s*([^=;[]+?)\s*=\s*(.*?)\s*$/);if(q)m[q[1].toLowerCase()]=q[2]}return m}
 // both readers return {res, tempos:[[tick,bpm]], sigs:[[tick,num,den]], meta, tr:{part:{dk:[[tick,code,len]]}}, sp:{part:[[tick,len]]}, snap}
 function chartRead(txt){
-  const R={res:192,tempos:[],sigs:[],meta:{},tr:{},sp:{},snap:0},INS={Single:'gtr',DoubleGuitar:'coop',DoubleRhythm:'rhy',DoubleBass:'bass',Keyboard:'keys',Drums:'drums'};let sec='';
+  const R={res:192,tempos:[],sigs:[],meta:{},tr:{},sp:{},snap:0,secs:[]},INS={Single:'gtr',DoubleGuitar:'coop',DoubleRhythm:'rhy',DoubleBass:'bass',Keyboard:'keys',Drums:'drums'};let sec='';
   for(const raw of txt.replace(/^\uFEFF/,'').split(/\r?\n/)){const l=raw.trim();let m;if((m=l.match(/^\[(.+)\]$/))){sec=m[1];continue}
     if(sec==='Song'){if((m=l.match(/^(\w+)\s*=\s*"?(.*?)"?$/)))R.meta[m[1].toLowerCase()]=m[2];continue}
+    if(sec==='Events'){if((m=l.match(/^(\d+)\s*=\s*E\s+"?\[?(?:section|prc)[ _](.+?)\]?"?$/)))R.secs.push([+m[1],m[2]]);continue}
     if(!(m=l.match(/^(\d+)\s*=\s*(\w+)\s+(\d+)(?:\s+(\d+))?/)))continue;const k=+m[1],a=+m[3],b=+(m[4]||0);
     if(sec==='SyncTrack'){if(m[2]==='B')R.tempos.push([k,a/1000]);else if(m[2]==='TS')R.sigs.push([k,a,m[4]?2**b:4]);continue}
     const q=sec.match(/^(Expert|Hard|Medium|Easy)(\w+)$/),pt=q&&INS[q[2]];if(!pt)continue;const dk=q[1].toLowerCase();
@@ -1473,12 +1475,12 @@ function chartRead(txt){
   R.res=+R.meta.resolution||192;return R}
 function midRead(u){
   const v=new DataView(u.buffer,u.byteOffset,u.byteLength),td=new TextDecoder(),id=p=>td.decode(u.subarray(p,p+4));if(id(0)!=='MThd')throw new Error('Not a MIDI file.');
-  const R={res:v.getUint16(12)||480,tempos:[],sigs:[],meta:{},tr:{},sp:{},snap:0},NM={'PART GUITAR':'gtr','T1 GEMS':'gtr','PART GUITAR COOP':'coop','PART RHYTHM':'rhy','PART BASS':'bass','PART KEYS':'keys','PART DRUMS':'drums','PART DRUM':'drums'};
+  const R={res:v.getUint16(12)||480,tempos:[],sigs:[],meta:{},tr:{},sp:{},snap:0,secs:[]},NM={'PART GUITAR':'gtr','T1 GEMS':'gtr','PART GUITAR COOP':'coop','PART RHYTHM':'rhy','PART BASS':'bass','PART KEYS':'keys','PART DRUMS':'drums','PART DRUM':'drums'};
   R.snap=Math.round(R.res/48);let p=8+v.getUint32(4);
   while(p+8<=u.length){const isT=id(p)==='MTrk',end=Math.min(u.length,p+8+v.getUint32(p+4));p+=8;if(!isT){p=end;continue}
     let k=0,st=0,name='',opens=false;const on={},ns=[],sx=[],sxOn={},vl=()=>{let x=0,b;do{b=u[p++];x=x*128+(b&127)}while(b&128&&p<end);return x};
     while(p<end){k+=vl();if(u[p]&128)st=u[p++];
-      if(st===255){const ty=u[p++],l=vl(),d=u.subarray(p,p+l);p+=l;if(ty===81)R.tempos.push([k,6e7/((d[0]<<16)|(d[1]<<8)|d[2])]);else if(ty===88)R.sigs.push([k,d[0],2**d[1]]);else if(ty===3)name=td.decode(d).trim();else if(/ENHANCED_OPENS/.test(td.decode(d)))opens=true;continue}
+      if(st===255){const ty=u[p++],l=vl(),d=u.subarray(p,p+l);p+=l;if(ty===81)R.tempos.push([k,6e7/((d[0]<<16)|(d[1]<<8)|d[2])]);else if(ty===88)R.sigs.push([k,d[0],2**d[1]]);else if(ty===3)name=td.decode(d).trim();else{const s=td.decode(d),q=name==='EVENTS'&&s.match(/^\[?(?:section|prc)[ _](.+?)\]?$/);if(q)R.secs.push([k,q[1]]);else if(/ENHANCED_OPENS/.test(s))opens=true}continue}
       if(st===240||st===247){const l=vl(),d=u.subarray(p,p+l);p+=l;if(d[0]===80&&d[1]===83&&d[3]===0&&d[5]===1){if(d[6])sxOn[d[4]]=k;else if(sxOn[d[4]]!=null){sx.push([d[4],sxOn[d[4]],k]);delete sxOn[d[4]]}}continue}
       const h=st&240;if(h===192||h===208){p++;continue}const a=u[p++],b=u[p++];
       if(h===144&&b){if(on[a]==null)on[a]=k}else if((h===128||h===144)&&on[a]!=null){ns.push([on[a],a,k-on[a]]);delete on[a]}}
@@ -1513,7 +1515,8 @@ function chBuild(R,ini){
   fr.drSp=spS(R.sp.drums);
   const top=DKS.find(d=>fr.dr[d]);if(!top&&!Object.keys(fr.parts).length)throw new Error('It has no five-fret or drum part.');
   const beats=[];for(let k=0;k<=last+4*res;k+=res)beats.push(sec(k));
-  return {fr,off,title:fr.title,artist:fr.artist,tracks:[],beats,bars:[],drums:top?fr.dr[top].map(([t,key,metric])=>({t,key,s:1,metric})):[]}}
+  const secs=R.secs.sort((a,b)=>a[0]-b[0]).map(([k,s])=>[sec(k),s.replace(/_/g,' ').trim().toUpperCase().slice(0,18)]);
+  return {fr,off,secs,aud:(m.musicstream||'').split(/[\\/]/).pop().toLowerCase(),title:fr.title,artist:fr.artist,tracks:[],beats,bars:[],drums:top?fr.dr[top].map(([t,key,metric])=>({t,key,s:1,metric})):[]}}
 const chParse=(name,u,ini)=>chBuild(/\.chart$/i.test(name)?chartRead(chText(u)):midRead(u),ini);
 // one chart file, .zip or folder ({name, L}) -> T, plus whatever came along inside an .sng
 async function chRead(f){
@@ -1529,6 +1532,9 @@ const chFrom=(d,dk)=>d[dk]?dk:DKS.slice(0,DKS.indexOf(dk)).reverse().find(k=>d[k
 function chLabel(){const fr=TAB.T.fr,dr=S.inst==='drums'||!chPart(),d=dr?fr.dr:chPart().d,k=chFrom(d,S.diff),by=fr.charter?', charted by '+fr.charter:'';
   return `Clone Hero chart: ${dr?'Drums':chPart().n}${by}${k===S.diff?'':`. No ${S.diff} chart in the file, so this one is made from ${k}`}`}
 const chBeats=()=>{const W=TAB.align.warp,nd=(S.nudge||0)/1000,bt=TAB.T.beats.map(t=>W(t)+nd),d=bt.slice(1).map((t,i)=>t-bt[i]).sort((a,b)=>a-b);return {at:t=>W(t)+nd,has:t=>!(TAB.align.cut||[]).some(c=>t>=c[0]&&t<c[1]),bt,beat:d[d.length>>1]||.5}};
+// with no audio analysis, the song's beat grid and section names come from the chart
+function chGrid(){const {at,bt,beat}=chBeats(),L=(TAB.T.secs||[]).map(([t,s])=>[Math.max(0,at(t)),s]).filter((x,i,q)=>x[0]<A.dur-1&&!(q[i+1]&&q[i+1][0]<=x[0]));A.beats=bt;A.bpm=60/beat;delete A.secs;
+  if(L.length>1)A.secs=L.map(([t,s],i)=>({t0:t,t1:i+1<L.length?L[i+1][0]:A.dur,label:s,name:/CHORUS/.test(s)?'CHORUS':/SOLO/.test(s)?'SOLO':s}))}
 // the chart's own star power phrases become the Boost phrases
 function chPhrases(ch,sp,at){let id=0;for(const [a,b] of sp||[]){const ns=ch.notes.filter(n=>n.t>=at(a)-.002&&n.t<at(b)-.002);if(!ns.length)continue;for(const n of ns)n.sp=id;id++}
   if(id>=3){ch.spDone=true;ch.spN=id}else for(const n of ch.notes)delete n.sp}
@@ -1630,7 +1636,7 @@ async function chSongs(L){
     try{setStatus('Reading '+x.f.name,0);await tick();let T,au,art,sure=true;
       if(sng){const r=await chRead(x.f);T=r.T;const an=Object.keys(r.files).filter(n=>AUX.test(n)),st=an.filter(n=>STEMRX.test(n));au=(st.length?st:an.filter(n=>!/^(preview|crowd)/.test(n)).slice(0,1)).map(n=>({n,get:async()=>buf(r.files[n]())}));const c=Object.keys(r.files).find(n=>/^album\.(jpe?g|png)$/.test(n));if(c)art=new Blob([r.files[c]()])}
       else{dirs.add(x.dir);const sib=L.filter(y=>y.dir===x.dir);T=chParse(x.f.name,new Uint8Array(await x.f.arrayBuffer()),await chIni(sib));
-        let a=sib.filter(y=>STEMRX.test(y.f.name)&&AUX.test(y.f.name));if(!a.length){a=sib.filter(y=>AUX.test(y.f.name)&&!/^(preview|crowd)/i.test(y.f.name)).slice(0,1);sure=false}
+        let a=sib.filter(y=>STEMRX.test(y.f.name)&&AUX.test(y.f.name));if(!a.length){a=sib.filter(y=>AUX.test(y.f.name)&&y.f.name.toLowerCase()===T.aud);if(!a.length){a=sib.filter(y=>AUX.test(y.f.name)&&!/^(preview|crowd)/i.test(y.f.name)).slice(0,1);sure=false}}
         a.forEach(y=>used.add(y.f));au=a.map(y=>({n:y.f.name,get:()=>y.f.arrayBuffer()}));const c=sib.find(y=>/^album\.(jpe?g|png)$/i.test(y.f.name));if(c)art=new Blob([await c.f.arrayBuffer()])}
       jobs.push({x,T,au,art,sure})}catch(e){console.error(e);bad.push(x.f.name+': '+e.message)}}
   if(!jobs.length&&!bad.length&&!L.some(x=>AUX.test(x.f.name)))bad.push('No songs or charts found there.');
@@ -1734,6 +1740,23 @@ const fmtT=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
 const show=id=>{for(const p of ['#setup','#pause','#results','#calibP','#optP','#nkroP','#keysP'])$(p).hidden=p!==id;{const ho=document.getElementById('hOpts');if(ho)ho.hidden=!id||id==='#optP'}if(id==='#results'||id==='#setup'){const tb=document.getElementById('tbar');if(tb)tb.hidden=true}if(id==='#results'){$('#plNextB').hidden=!(PL&&(S.pl||[])[PL.i+1]);const e=song&&libFind(song.name);if(e){e.plays=(e.plays||0)+1;libSave()}}if(id==='#setup')setTimeout(()=>{try{libRender();onArt()}catch(e){}},0)};
 
 let loadN=0;
+/* A finished chart needs no audio analysis, so a song starts with a light A (A.light: length and loudness only) when a saved
+   Clone Hero chart comes with it or nothing is picked yet. fullA fills in the rest the first time a chart is made from the audio. */
+function lightOk(){let c=null;try{c=savedTab()}catch(e){}if(c&&c.T&&c.al)return !!(c.T.fr&&c.al.av6);return !PL&&!splitSaved()}
+function lightA(b){
+  const fps=22050/256,hop=b.sampleRate/fps,n=Math.max(2,Math.floor(b.length/hop)),x=b.getChannelData(0),y=b.getChannelData(b.numberOfChannels>1?1:0),rms=new Float32Array(n),hiE=new Float32Array(n);
+  for(let f=0;f<n;f++){let s=0,h=0,p=null,c=0;for(let i=Math.floor(f*hop),e=Math.min(b.length,Math.floor((f+1)*hop));i<e;i++){const v=(x[i]+y[i])/2;s+=v*v;if(p!=null)h+=(v-p)**2;p=v;c++}rms[f]=Math.sqrt(s/(c||1));hiE[f]=Math.sqrt(h/(c||1))}
+  const N=600,ov=new Float32Array(N);let m=1e-6;for(let i=0;i<N;i++){for(let k=Math.floor(i*n/N),e=Math.max(k+1,Math.floor((i+1)*n/N));k<e;k++)ov[i]=Math.max(ov[i],rms[k]||0);m=Math.max(m,ov[i])}for(let i=0;i<N;i++)ov[i]/=m;
+  return {light:true,dur:b.duration,fps,rms,hiE,ov,beats:[],bpm:0,lat:0}}
+async function deepA(b,name,id){
+  let heard=false;const pit=songPitch(b,name,p=>{if(id!==loadN)throw new Error('another song');if(heard)setStatus(`Listening for the notes, ${Math.round(p*100)}%`,p)}).catch(e=>{if(id===loadN)console.warn('pitch detection failed, using the simple detector',e);return null});
+  const an=await analyze(b,(p,m)=>{if(id===loadN)setStatus(m,p)});if(id!==loadN)return null;
+  heard=true;an.pit=await Promise.race([pit,new Promise(r=>setTimeout(r,60000,null))]);return an}
+let fullRun=null;
+function fullA(){
+  if(!A||!A.light)return Promise.resolve();if(fullRun&&fullRun.a===A)return fullRun.p;const a=A,id=loadN,run={a};fullRun=run;
+  return run.p=deepA(song.buffer,song.name,id).then(an=>{if(!an||id!==loadN)return;delete a.secs;delete a.heavy;Object.assign(a,an,{light:false});if(state==='ready')rechart()})
+    .catch(e=>{console.error(e);if(id===loadN)setStatus('This song could not be analyzed: '+(e.message||e),0)}).finally(()=>{if(fullRun===run)fullRun=null})}
 async function loadBuffer(buf,name){
   if(window.MP&&MP.onLoad)MP.onLoad(buf,name);/*MP: keep the original bytes for sharing*/
   const id=++loadN;if(splitRun&&JOB)JOB.cancel=true;song=null;A=null;chart=null;clearTab();srcAsk(false);$('#paths').hidden=$('#play').hidden=true;$('#go').disabled=true;$('#sum').hidden=true;
@@ -1743,11 +1766,9 @@ async function loadBuffer(buf,name){
     let art=null;try{if(buf instanceof ArrayBuffer)art=id3Art(buf)}catch(e){}
     const b=buf instanceof AudioBuffer?buf:await c.decodeAudioData(buf);if(id!==loadN)return;
     song={buffer:b,name,norm:loudNorm(b),art:art?URL.createObjectURL(art):null};if(art)artHues(art).then(h=>{if(song&&song.buffer===b){song.artH=h;onArt()}}).catch(()=>{});onArt();document.__songbuf=b;applyVol();
-    const t=performance.now();
-    let heard=false;const pit=songPitch(b,name,p=>{if(id!==loadN)throw new Error('another song');if(heard)setStatus(`Listening for the notes, ${Math.round(p*100)}%`,p)}).catch(e=>{if(id===loadN)console.warn('pitch detection failed, using the simple detector',e);return null});
-    const an=await analyze(b,(p,m)=>{if(id===loadN)setStatus(m,p)});if(id!==loadN)return;
-    heard=true;an.pit=await Promise.race([pit,new Promise(r=>setTimeout(r,60000,null))]);if(id!==loadN)return;A=an;
-    setStatus(`Charted in ${((performance.now()-t)/1000).toFixed(1)} s. Press Start or Space.`,1);
+    const t=performance.now(),light=lightOk();
+    const an=light?lightA(b):await deepA(b,name,id);if(id!==loadN)return;A=an;
+    setStatus(light?'Chart loaded. Press Start or Space.':`Charted in ${((performance.now()-t)/1000).toFixed(1)} s. Press Start or Space.`,1);
     restoreTab();aiRestore();splitRestore();if(!TAB&&(A.split||PL))S.focus='split';rechart();state='ready';
   }catch(err){if(id!==loadN)return;console.error(err);setStatus('This file could not be decoded. Try an mp3, wav or ogg.',0);state='idle'}
 }
@@ -1769,6 +1790,7 @@ function rechart(){
   if(window.MP&&MP.rechart&&MP.rechart())return;/*MP*/
   updateControls();if(!A)return;srcAsk(srcOpen());if(srcOpen()){chart=null;$('#sum').hidden=true;$('#play').hidden=true;$('#go').disabled=true;if(!song.tabBusy)setStatus('Pick how to chart this song: load a tab or chart file, or use the AI split.',1);return}
   const fo=effFocus();
+  if(A.light&&fo!=='tab'){chart=null;$('#sum').hidden=true;$('#go').disabled=true;fullA();return}
   if(fo==='split'&&!A.split){chart=S.inst==='drums'?audioDrumChart(A,S.diff):A.qsplit?splitChart(S.diff,A.qsplit):buildChart(A,S.diff,'guitar');runSplit();if(S.inst!=='drums')quickAuto()}
   else if(fo==='split')chart=splitChart(S.diff);
   else if(S.inst==='drums')chart=fo==='tab'?tabDrumChart(S.diff):audioDrumChart(A,S.diff);
@@ -2208,7 +2230,7 @@ function songSeed(){if(!A||SDA===A)return SDV;SDA=A;let h=2166136261;const nm=(s
   const br=Math.min(1,mean(A.hiE)/(mean(A.rms)+1e-6)*.5),nps=chart&&A.dur?chart.notes.length/A.dur:3;
   SDV=[((A.bpm||120)*.0137+hh)%1,isFinite(br)?br:.5,Math.min(1,nps/8),hh];return SDV}
 function burst(l,n){n=Math.round(n*(GQ()<0?.4:GQ()>0?2:1));for(let i=0;i<n;i++)spark(l,1+Math.random()*1.5)}
-function spark(l,p){if(!geo||!G||POT()||G.sparks.length>(GQ()>0?700:320))return;const x=laneX(l,1),a=-Math.PI/2+(Math.random()-.5)*2.2,v=(120+Math.random()*260)*p;
+function spark(l,p){if(!geo||!G||G.sparks.length>(POT()?90:GQ()>0?700:320))return;const x=laneX(l,1),a=-Math.PI/2+(Math.random()-.5)*2.2,v=(120+Math.random()*260)*p;
   G.sparks.push({x,y:geo.hitY,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1,c:LANES[l].c})}
 function pop(txt,c,sub){if(G)G.pops=[{txt,c,sub:sub||'',life:1}]}
 
@@ -2425,8 +2447,9 @@ const FX={flames:[],arcs:[],waves:[],kick:0};
 const PN=520,PART=Array.from({length:PN},()=>({x:Math.random(),y:Math.random(),px:0,py:0,h:Math.random()*360,seed:Math.random()*6.28}));
 const hsl=(h,s,l,a)=>{const hh=(((h%360)+360)%360)/360,h2=(PAL3.h0+hh*PAL3.sp*PAL3.dir)*360;return `hsla(${((h2%360)+360)%360},${(s*(.25+.75*PAL3.sat)*(1-.25*HVS)).toFixed(0)}%,${(l*(1-.28*HVS)).toFixed(1)}%,${a})`};
 function hitFx(lanes,jj){
-  if(POT()){if(chart&&chart.drums&&lanes.includes(0))FX.kick=1;return}
   const big=jj==='perfect',m=G?mult():1;
+  // potato keeps the hit burst itself (flame, ring, sparks, glow) and drops the extras around it
+  if(POT()){for(const l of lanes){FX.flames.push({l,life:1,big,seed:Math.random()*100});(FX.rg=FX.rg||[]).push({l,life:1,big})}if(chart&&chart.drums&&lanes.includes(0))FX.kick=1;return}
   for(const l of lanes){
     if(B3)B3.hit(LANES[l].c,big);
     if(chart&&chart.drums&&l===0){FX.kick=1;FX.waves.push({life:1,k:true});for(let q=1;q<geo.L;q++)burst(q,3)}
@@ -2731,7 +2754,7 @@ function draw0(t,now){
   // strike keycaps
   const kw=geo.lw*.8,drums=chart&&chart.drums;
   for(let l=0;l<L;l++){const x=laneX(l,1);press[l]+=((held.has(l)?1:0)-press[l])*.5;
-    if(flash[l]>.01&&!pot){const fg=g2.createRadialGradient(x,geo.hitY,2,x,geo.hitY,kw*1.2);fg.addColorStop(0,rgba(LANES[l].c,.75*flash[l]));fg.addColorStop(1,rgba(LANES[l].c,0));g2.fillStyle=fg;g2.fillRect(x-kw*1.3,geo.hitY-kw*1.3,kw*2.6,kw*2.6)}
+    if(flash[l]>(pot?.1:.01)){const fg=g2.createRadialGradient(x,geo.hitY,2,x,geo.hitY,kw*1.2);fg.addColorStop(0,rgba(LANES[l].c,.75*flash[l]));fg.addColorStop(1,rgba(LANES[l].c,0));g2.fillStyle=fg;g2.fillRect(x-kw*1.3,geo.hitY-kw*1.3,kw*2.6,kw*2.6)}
     g2.globalAlpha=1;g2.strokeStyle=rgba(LANES[l].c,.9);g2.lineWidth=2.5;rr(x-kw/2-3,geo.hitY-kw*.33-3,kw+6,kw*.66+6,kw*.22);g2.stroke();
     cap(x,geo.hitY,kw,l,LANES[l].k,press[l]>.5,press[l]>.5?1:.55,flash[l]>.4);
     if(drums&&(t<.5||!live)){g2.fillStyle='rgba(246,238,230,.8)';g2.font='500 13px Rubik,sans-serif';g2.textAlign='center';g2.fillText(DRUMN[l],x,geo.hitY-kw*.55)}
@@ -2751,16 +2774,18 @@ function draw0(t,now){
   g2.globalCompositeOperation='lighter';
   FX.flames=FX.flames.filter(f=>{f.life-=dtf*3.4;if(f.life<=0)return false;flameDraw(f);return true});
   FX.arcs=FX.arcs.filter(a=>{a.life-=dtf*6;if(a.life<=0)return false;arcDraw(a);return true});
-  if(!pot){const tp=pr(look());
+  if(!pot){
    // glitter: tiny four-point lens flares that pop off hits and halos
    FX.st=(FX.st||[]).filter(q=>{q.life-=dtf*1.7;if(q.life<=0)return false;q.x+=q.vx*dtf;q.y+=q.vy*dtf;q.vy+=260*dtf;q.rot+=dtf*3;const L2=q.sz*(.6+.6*Math.sin(q.life*9+q.rot))*q.life,a=q.life;
      g2.save();g2.translate(q.x,q.y);g2.rotate(q.rot*.3);g2.strokeStyle=`rgba(255,255,255,${a})`;g2.lineWidth=1.2;g2.beginPath();g2.moveTo(-L2*2,0);g2.lineTo(L2*2,0);g2.moveTo(0,-L2*2);g2.lineTo(0,L2*2);g2.stroke();
      g2.strokeStyle=rgba(q.c,.7*a);g2.lineWidth=.8;g2.beginPath();g2.moveTo(-L2,-L2);g2.lineTo(L2,L2);g2.moveTo(L2,-L2);g2.lineTo(-L2,L2);g2.stroke();
      const fg=g2.createRadialGradient(0,0,0,0,0,L2*1.2);fg.addColorStop(0,`rgba(255,255,255,${.9*a})`);fg.addColorStop(1,rgba(q.c,0));g2.fillStyle=fg;g2.beginPath();g2.arc(0,0,L2*1.2,0,6.283);g2.fill();g2.restore();return true});
-   // shock rings at the keycap
-   FX.rg=(FX.rg||[]).filter(q=>{q.life-=dtf*2.6;if(q.life<=0)return false;const e=1-q.life,x=laneX(q.l,1),R=geo.lw*(.4+1.6*e)*(q.big?1.4:1);
+   }
+  // shock rings at the keycap
+  FX.rg=(FX.rg||[]).filter(q=>{q.life-=dtf*2.6;if(q.life<=0)return false;const e=1-q.life,x=laneX(q.l,1),R=geo.lw*(.4+1.6*e)*(q.big?1.4:1);
      g2.strokeStyle=hsl(hue+q.l*50,100,72,.8*q.life);g2.lineWidth=(q.big?5:3)*q.life+1;g2.beginPath();g2.ellipse(x,geo.hitY,R,R*.38,0,0,6.283);g2.stroke();
      if(q.big){g2.strokeStyle=`rgba(255,255,255,${.6*q.life})`;g2.lineWidth=1.5;g2.beginPath();g2.ellipse(x,geo.hitY,R*.7,R*.27,0,0,6.283);g2.stroke()}return true});
+  if(!pot){const tp=pr(look());
    // sustains: a roaring beam, spinning halo and rising embers while held
    for(let l=0;l<L;l++){HOLDS[l]*=Math.pow(.001,dtf);const hv=HOLDS[l];if(hv<.03)continue;const c=LANES[l].c,x0=laneX(l,1),x1=laneX(l,tp.s),fl2=.75+.25*Math.sin(T*37+l);
      const w0=geo.lw*(.3+.08*Math.sin(T*23+l))*hv,gg=g2.createLinearGradient(0,geo.hitY,0,tp.y);gg.addColorStop(0,`rgba(255,255,255,${.6*hv*fl2})`);gg.addColorStop(.15,rgba(c,.5*hv));gg.addColorStop(1,rgba(c,0));
@@ -2966,7 +2991,7 @@ function libNote(){if(!song||!A||!chart)return;const e=libFind(song.name);if(!e)
   const w=$('#wheel');if(w&&!w.matches(':hover'))libRender()}
 function onArt(){const e=song&&libFind(song.name),art=song&&song.art;$('#jkArt').style.backgroundImage=art?`url(${art})`:e&&e.art?`url(${e.art})`:'';
   if(!art&&!(e&&e.art)){const h=e?wheelHue(e):200;$('#jkArt').style.background=`linear-gradient(135deg,hsl(${h},85%,50%),hsl(${h+70},80%,18%))`}else $('#jkArt').style.background='';if(art)$('#jkArt').style.backgroundImage=`url(${art})`,$('#jkArt').style.backgroundSize='cover';
-  $('#jkName').textContent=song?song.name:'Pick a song or add mp3s';$('#jkMeta').textContent=song&&A?`${Math.round(A.bpm)} BPM · ${fmtT(A.dur)}${e&&e.plays?' · '+e.plays+' plays':''}`:'';
+  $('#jkName').textContent=song?song.name:'Pick a song or add mp3s';$('#jkMeta').textContent=song&&A?`${A.bpm?Math.round(A.bpm)+' BPM · ':''}${fmtT(A.dur)}${e&&e.plays?' · '+e.plays+' plays':''}`:'';
   $('#jkLv').innerHTML=e&&e.lv?Object.keys(LV).map(d=>`<span class="${LV[d][1]}${S.diff===d?' on':''}">${d.toUpperCase()} ${e.lv[d]??'?'}</span>`).join(''):'';
   if(e&&art&&!e.art){fetch(art).then(r=>r.blob()).then(artThumb).then(u=>{e.art=u;libSave();libRender()}).catch(()=>{})}}
 function plNext(){if(!PL)return false;PL.i++;const id=(S.pl||[])[PL.i];if(!id){PL=null;return false}libLoad(id,plAutoStart);return true}
@@ -3043,14 +3068,16 @@ function setTab(T,al,fname){
   if(!TAB.opts.some(o=>o.id===S.tabPart))S.tabPart=TAB.opts[0].id;
   const sel=$('#tabPart');sel.innerHTML='';for(const o of TAB.opts){const e=document.createElement('option');e.value=o.id;e.textContent=o.label;sel.append(e)}sel.value=S.tabPart;
   $('#tabOpts').hidden=false;$('#tabName').textContent=fname;
+  if(T.fr&&A.light)chGrid();
   // a chart with only one kind of part picks the instrument
   if(T.fr){const v=!T.drums.length?'guitar':!Object.keys(T.fr.parts).length?'drums':S.inst;if(v!==S.inst){S.inst=v;instBtns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.i===v));setMode(S.mode)}}
   $('#tabMeta').textContent=al.ok==='no'?`Used anyway: this ${wd} does not match the recording, so expect wrong notes and timing`:al.ok==='part'?`Partly synced: about ${Math.round((al.off||0)*100)}% of the song does not line up with this ${wd}`:al.own?'Loaded with its own audio':'Synced to the audio';
   syncOpts();
 }
-let tabPend=null; // a chart that arrived together with its song, picked up once that song is analyzed
+let tabPend=null; // a chart that arrived together with its song, picked up once that song is decoded
 const tabStore=(o,nm)=>{try{localStorage.setItem('kh-tab:'+(nm||song.name),JSON.stringify(o));return true}catch(e){return false}};
-function restoreTab(){try{const c=tabPend&&tabPend.name===song.name?tabPend.c:JSON.parse(localStorage.getItem('kh-tab:'+song.name)||'null');tabPend=null;if(!c||!c.T||!c.al)return;
+const savedTab=()=>tabPend&&tabPend.name===song.name?tabPend.c:JSON.parse(localStorage.getItem('kh-tab:'+song.name)||'null');
+function restoreTab(){try{const c=savedTab();tabPend=null;if(!c||!c.T||!c.al)return;
   if(!c.al.av6){c.al=tabAlign(c.T,A);tabStore(c)}
   if(c.al.ok==='no'&&!c.force){tabReject({T:c.T,al:c.al,file:c.file,v:c.v});return}
   setTab(c.T,c.al,c.file);if(!TAB)return;S.focus='tab';if(c.v!==2){TAB.stale=true;$('#tabMeta').textContent+=' Saved before drum support: load the tab again to use its drums.'}}catch(e){console.warn('saved tab',e)}}
@@ -3066,6 +3093,8 @@ async function loadTab(f){
     else{meta.textContent='Loading the tab reader';const at=await loadAT(),by=new Uint8Array(await f.arrayBuffer());if(gone())return;
       meta.textContent='Reading the tab';await tick();T=tabExtract(at,by)}
     meta.textContent=`Matching the ${wd} to the audio, a few seconds`;await tick();await tick();if(gone())return;
+    // a chart only needs the note starts of the recording to find its offset; a tab also needs the harmony
+    if(AA.light){if(!T.fr)await fullA();else if(!AA.oh){const an=await analyze(sNow.buffer,()=>{},true);if(AA.light&&!AA.oh)Object.assign(AA,an)}if(gone())return;if(!T.fr&&AA.light)throw new Error('The song could not be analyzed.')}
     const al=T.fr?chAlign(T,AA):tabAlign(T,AA);
     if(al.ok==='no'){tabReject({T,al,file:f.name});return}
     S.nudge=0;setTab(T,al,f.name);if(!TAB)return;
@@ -3203,7 +3232,7 @@ window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?
 /* ---------- multiplayer bridge (mp.js) ---------- */
 window.__khMP&&window.__khMP({get S(){return S},get A(){return A},get song(){return song},get chart(){return chart},set chart(v){chart=v},get state(){return state},set state(v){state=v},get G(){return G},set G(v){G=v},
   get TAB(){return TAB},get splitRun(){return splitRun},get aiRun(){return aiRun},get ctx(){return ctx},SPARTS,
-  getCtx,start,stopSong,finish,pause,resume,sections:()=>sections(),loadBuffer,rechart,hud,fmtT,effFocus,splitChart,tabChart,tabDrumChart,audioDrumChart,buildChart,trillify:typeof trillify==="function"?trillify:null,songTime:p=>songTime(p),held,strum,drumHit,reelChart:typeof reelChart==="function"?reelChart:null});
+  getCtx,start,stopSong,finish,pause,resume,sections:()=>sections(),fullA,loadBuffer,rechart,hud,fmtT,effFocus,splitChart,tabChart,tabDrumChart,audioDrumChart,buildChart,trillify:typeof trillify==="function"?trillify:null,songTime:p=>songTime(p),held,strum,drumHit,reelChart:typeof reelChart==="function"?reelChart:null});
 window.__kh={get song(){return song},tabReel:(...a)=>tabReel(...a),tabSource:(...a)=>tabSource(...a),fromSource:(...a)=>fromSource(...a),get TABo(){return TAB},splitPar:(...a)=>splitPar(...a),splitWorker:(...a)=>splitWorker(...a),quickAuto:()=>quickAuto(),reelChart:(sp,d)=>reelChart(sp,d),qDone:()=>!qRun,sfx:{miss:()=>sfxMiss(),on:()=>sfxSurge(),off:()=>sfxSurgeEnd()},sections,markSurge,surgeGo,finish:f=>finish(f),get G(){return G},get chart(){return chart},get A(){return A},get state(){return state},buildChart,held,strum,drumHit,aiChart,splitChart,stemEvents,flowSnap,runSplit,transcribe,aiSource,setMode,analyze,audioDrumChart,tabDrumChart,makeDemo,tabExtract,tabAlign,tabChart,fromSource,get TAB(){return TAB},songTime:()=>songTime(),
   band:{set(list){BAND.mp=!!(list&&list.length);BAND.p=(list||[]).map(q=>{const c=q.chart||{},ns=(c.notes||[]).map(n=>Array.isArray(n)?{t:n[0],lanes:n[1]||[],len:n[2]||0}:{t:n.t,lanes:n.lanes||[],len:n.len||0});return {id:q.id,name:q.name,part:q.part||'',lanes:c.lanes||q.lanes||5,notes:ns,fl:[0,0,0,0,0,0],mf:0,streak:0,score:0,mult:1,hit:0,miss:0,nx:0}})},
     judge(id,ix,j,st){const p=BAND.p.find(q=>q.id===id);if(!p)return;const n=p.notes[ix];if(n&&!n.j){n.j=j;if(j==='miss'){p.miss++;p.mf=1}else{p.hit++;for(const l of n.lanes)p.fl[l%6]=1}}if(st)this.stat(id,st)},

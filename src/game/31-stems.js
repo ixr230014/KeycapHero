@@ -6,7 +6,8 @@ const SPARTS={auto:'Auto mix',melody:'Guitars (harmony + melody)',vocals:'Vocal 
 const splitHas=(sp,k)=>!!(sp&&sp.ev&&sp.ev[k]&&sp.ev[k].length),splitPicks=sp=>['auto',...['melody','vocals','bass','drums'].filter(k=>splitHas(sp,k))];
 const SPLITV=2,splitKey=m=>'kh-split1:'+(m&&m!=='best'?m+':':'')+song.name,stemKey=(m,b)=>({best:'v1:',fast:'f1:',quick:'q1:'}[m])+song.name+':'+Math.round(b.duration*10);
 const splitMs=()=>S.splitM==='auto'||!S.splitM?['best','fast']:[S.splitM];
-function splitRestore(){setTimeout(loadCancel,0);for(const m of splitMs())try{const c=JSON.parse(localStorage.getItem(splitKey(m))||'null');if(c&&c.v===SPLITV){A.split={...c,m};return}}catch(e){}}
+function splitSaved(){for(const m of splitMs())try{const c=JSON.parse(localStorage.getItem(splitKey(m))||'null');if(c&&c.v===SPLITV)return {...c,m}}catch(e){}return null}
+function splitRestore(){setTimeout(loadCancel,0);const c=splitSaved();if(c)A.split=c}
 let gpuP=null;const hasGPU=()=>gpuP||(gpuP=(async()=>{try{const a=await navigator.gpu?.requestAdapter();return !!a&&!a.info?.isFallbackAdapter&&a.info?.architecture!=='swiftshader'}catch(e){return false}})());
 // quick split without AI: harmonic/percussive medians, centre-panned energy and frequency bands, streamed frame by frame
 async function quickStems(buf,prog){

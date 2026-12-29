@@ -54,7 +54,7 @@ function libNote(){if(!song||!A||!chart)return;const e=libFind(song.name);if(!e)
   const w=$('#wheel');if(w&&!w.matches(':hover'))libRender()}
 function onArt(){const e=song&&libFind(song.name),art=song&&song.art;$('#jkArt').style.backgroundImage=art?`url(${art})`:e&&e.art?`url(${e.art})`:'';
   if(!art&&!(e&&e.art)){const h=e?wheelHue(e):200;$('#jkArt').style.background=`linear-gradient(135deg,hsl(${h},85%,50%),hsl(${h+70},80%,18%))`}else $('#jkArt').style.background='';if(art)$('#jkArt').style.backgroundImage=`url(${art})`,$('#jkArt').style.backgroundSize='cover';
-  $('#jkName').textContent=song?song.name:'Pick a song or add mp3s';$('#jkMeta').textContent=song&&A?`${Math.round(A.bpm)} BPM · ${fmtT(A.dur)}${e&&e.plays?' · '+e.plays+' plays':''}`:'';
+  $('#jkName').textContent=song?song.name:'Pick a song or add mp3s';$('#jkMeta').textContent=song&&A?`${A.bpm?Math.round(A.bpm)+' BPM · ':''}${fmtT(A.dur)}${e&&e.plays?' · '+e.plays+' plays':''}`:'';
   $('#jkLv').innerHTML=e&&e.lv?Object.keys(LV).map(d=>`<span class="${LV[d][1]}${S.diff===d?' on':''}">${d.toUpperCase()} ${e.lv[d]??'?'}</span>`).join(''):'';
   if(e&&art&&!e.art){fetch(art).then(r=>r.blob()).then(artThumb).then(u=>{e.art=u;libSave();libRender()}).catch(()=>{})}}
 function plNext(){if(!PL)return false;PL.i++;const id=(S.pl||[])[PL.i];if(!id){PL=null;return false}libLoad(id,plAutoStart);return true}
@@ -131,14 +131,16 @@ function setTab(T,al,fname){
   if(!TAB.opts.some(o=>o.id===S.tabPart))S.tabPart=TAB.opts[0].id;
   const sel=$('#tabPart');sel.innerHTML='';for(const o of TAB.opts){const e=document.createElement('option');e.value=o.id;e.textContent=o.label;sel.append(e)}sel.value=S.tabPart;
   $('#tabOpts').hidden=false;$('#tabName').textContent=fname;
+  if(T.fr&&A.light)chGrid();
   // a chart with only one kind of part picks the instrument
   if(T.fr){const v=!T.drums.length?'guitar':!Object.keys(T.fr.parts).length?'drums':S.inst;if(v!==S.inst){S.inst=v;instBtns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.i===v));setMode(S.mode)}}
   $('#tabMeta').textContent=al.ok==='no'?`Used anyway: this ${wd} does not match the recording, so expect wrong notes and timing`:al.ok==='part'?`Partly synced: about ${Math.round((al.off||0)*100)}% of the song does not line up with this ${wd}`:al.own?'Loaded with its own audio':'Synced to the audio';
   syncOpts();
 }
-let tabPend=null; // a chart that arrived together with its song, picked up once that song is analyzed
+let tabPend=null; // a chart that arrived together with its song, picked up once that song is decoded
 const tabStore=(o,nm)=>{try{localStorage.setItem('kh-tab:'+(nm||song.name),JSON.stringify(o));return true}catch(e){return false}};
-function restoreTab(){try{const c=tabPend&&tabPend.name===song.name?tabPend.c:JSON.parse(localStorage.getItem('kh-tab:'+song.name)||'null');tabPend=null;if(!c||!c.T||!c.al)return;
+const savedTab=()=>tabPend&&tabPend.name===song.name?tabPend.c:JSON.parse(localStorage.getItem('kh-tab:'+song.name)||'null');
+function restoreTab(){try{const c=savedTab();tabPend=null;if(!c||!c.T||!c.al)return;
   if(!c.al.av6){c.al=tabAlign(c.T,A);tabStore(c)}
   if(c.al.ok==='no'&&!c.force){tabReject({T:c.T,al:c.al,file:c.file,v:c.v});return}
   setTab(c.T,c.al,c.file);if(!TAB)return;S.focus='tab';if(c.v!==2){TAB.stale=true;$('#tabMeta').textContent+=' Saved before drum support: load the tab again to use its drums.'}}catch(e){console.warn('saved tab',e)}}
@@ -154,6 +156,8 @@ async function loadTab(f){
     else{meta.textContent='Loading the tab reader';const at=await loadAT(),by=new Uint8Array(await f.arrayBuffer());if(gone())return;
       meta.textContent='Reading the tab';await tick();T=tabExtract(at,by)}
     meta.textContent=`Matching the ${wd} to the audio, a few seconds`;await tick();await tick();if(gone())return;
+    // a chart only needs the note starts of the recording to find its offset; a tab also needs the harmony
+    if(AA.light){if(!T.fr)await fullA();else if(!AA.oh){const an=await analyze(sNow.buffer,()=>{},true);if(AA.light&&!AA.oh)Object.assign(AA,an)}if(gone())return;if(!T.fr&&AA.light)throw new Error('The song could not be analyzed.')}
     const al=T.fr?chAlign(T,AA):tabAlign(T,AA);
     if(al.ok==='no'){tabReject({T,al,file:f.name});return}
     S.nudge=0;setTab(T,al,f.name);if(!TAB)return;
