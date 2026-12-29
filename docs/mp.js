@@ -306,8 +306,10 @@ async function hostStart(){
   if(!MP.host)return;const L=lobby.get();if(!L?.song){msg('Share a song first.');return}
   if(!allReady()){msg('Waiting for everyone to be ready.');return}
   try{MP.myChart=chartFor(me.get().part,me.get().diff)}catch(e){msg('Could not chart your part: '+e.message);return}
+  // one intro skip for the whole band, set by whoever plays first
+  let skip=0;try{const f=Object.values(players()).map(p=>chartFor(p.part,p.diff).notes[0]).filter(Boolean).sort((a,b)=>a.t-b.t);skip=K.introSkip(f)}catch(e){console.warn('[mp] intro skip',e)}
   MP.res={};const order=Object.keys(players()).sort((a,b)=>a===MP.selfUser?-1:b===MP.selfUser?1:a<b?-1:1);
-  await lobby.set({...L,phase:'play',startAt:now()+4000,mode:L.mode||'band',order,phr:L.mode==='trade'?phrases():null,rs:(L.rs||0),pz:null,rz:null});onLobby(lobby.get());
+  await lobby.set({...L,phase:'play',startAt:now()+4000,skip,mode:L.mode||'band',order,phr:L.mode==='trade'?phrases():null,rs:(L.rs||0),pz:null,rz:null});onLobby(lobby.get());
 }
 function onLobby(L){
   if(!L){render();return}
@@ -326,7 +328,7 @@ function beginSong(L){
   $('#mpP').hidden=true;for(const p of panels)$(p).hidden=true;
   setMe({status:'playing'});
   const c=K.getCtx();c.resume();MP.lastStartWall=local;
-  K.start(c.currentTime+delay);
+  K.start(c.currentTime+delay,L.skip||0);
   if(K.G)MP.audioStartWall=now()+(K.G.t0-K.ctx.currentTime)*1000;
   songRound=L.round;bandStart();modeStart(L);
   $('#mpLive').hidden=false;drawLive();
