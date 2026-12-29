@@ -88,15 +88,19 @@ function localNps(t){if(!G)return 0;let c=0;for(let i=Math.max(0,G.next-30);i<G.
 const muRel=t=>localNps(t)/(G.ref||3);
 function muHit(jj,t){const d=MUD[jj],r=G.ref||3;muAdd(d>0?d*Math.min(3,Math.max(.7,4/r))*Math.max(.5,Math.min(1.25,muRel(t))):d)}
 function surgeGo(){if(!G||state!=='play'||G.son||G.se<50)return;G.son=true;sfxSurge();G.sting={txt:'BOOST',life:1};FMX=1;PUNCH=1.5;FX.waves.push({life:1,k:false});G.surges++}
+// long intros are skipped: the song starts INTRO seconds before the first note. Under 2 s of saving it plays from the top
+const INTRO=3;
+function introSkip(ns){const f=ns&&ns.length?ns[0].t-INTRO:0;return f>=2?f:0}
 function start(){
   if(!chart)return;stopSong();
   const c=getCtx();c.resume();
-  const src=c.createBufferSource();src.buffer=song.buffer;src.connect(an);
-  const t0=c.currentTime+LEAD;src.start(t0);
-  const dg=c.createGain();dg.gain.value=0;dg.connect(an);const dsrc=[];for(const k of dropStems()){const s=c.createBufferSource();s.buffer=song.cs[k];s.connect(dg);s.start(t0);dsrc.push(s)}
+  const src=c.createBufferSource();src.buffer=song.buffer;
+  const sk=introSkip(chart.notes),t0=c.currentTime+LEAD;src.start(t0,sk);
+  if(sk){const fg=c.createGain();fg.gain.setValueAtTime(0,t0);fg.gain.linearRampToValueAtTime(1,t0+.4);src.connect(fg);fg.connect(an)}else src.connect(an);
+  const dg=c.createGain();dg.gain.value=0;dg.connect(an);const dsrc=[];for(const k of dropStems()){const s=c.createBufferSource();s.buffer=song.cs[k];s.connect(dg);s.start(t0,sk);dsrc.push(s)}
   const Lm=chart.lanes,mir=false;markSurge(chart);
-  G={notes:chart.notes.map((n,ix)=>({...n,ix,lanes:mir?n.lanes.map(l=>Lm-1-l).sort((a,b)=>a-b):n.lanes,st:0})),mines:[],gauge:mkGauge(S.gauge||'clear',chart.notes.length),next:0,t0,src,score:0,streak:0,best:0,
-     j:{critical:0,perfect:0,great:0,ok:0,miss:0},w:0,offs:[],ms:0,over:0,holds:[],sparks:[],pops:[],lastT:-LEAD,stopped:false,dg,dsrc,dOut:false,se:0,son:false,spP:{},surges:0,secI:-1,mu:10,muT:0,muFx:0};
+  G={notes:chart.notes.map((n,ix)=>({...n,ix,lanes:mir?n.lanes.map(l=>Lm-1-l).sort((a,b)=>a-b):n.lanes,st:0})),mines:[],gauge:mkGauge(S.gauge||'clear',chart.notes.length),next:0,t0,off:sk,sk,src,score:0,streak:0,best:0,
+     j:{critical:0,perfect:0,great:0,ok:0,miss:0},w:0,offs:[],ms:0,over:0,holds:[],sparks:[],pops:[],lastT:sk-LEAD,stopped:false,dg,dsrc,dOut:false,se:0,son:false,spP:{},surges:0,secI:-1,mu:10,muT:0,muFx:0};
   G.ref=songRef(G.notes);if(DEMO&&!PRAC)demoSetup();try{cpuSetup()}catch(e){console.warn('cpu',e);BAND.p=BAND.p.filter(p=>!p.cpu)}
   src.onended=()=>{if(G&&G.src===src&&!G.stopped&&state==='play')finish()};
   state='play';show(null);document.activeElement?.blur?.();
@@ -150,7 +154,7 @@ function drumHit(ts,l){
 function strayTap(t,l){
   for(let i=Math.max(0,G.next-6);i<G.notes.length;i++){const n=G.notes[i];if(n.t-t>WIN.ok)break;
     if(n.lanes.includes(l)&&((!n.st&&Math.abs(n.t-t)<=WIN.ok)||(n.st===1&&t-n.t<=WIN.ok+.08)))return}
-  if(t<0)return;
+  if(t<G.sk)return;
   G.over++;G.stray=(G.stray||0)+1;G.hurt=Math.min(1,(G.hurt||0)+.6);breakStreak();sfxMiss();muAdd(-8*Math.max(.55,Math.min(1,(G.ref||3)/4)));pop('OVERHIT','#ff5a72');gaugeHit('stray');
 }
 function breakStreak(){G.streak=0}

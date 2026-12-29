@@ -22,7 +22,7 @@ Browser rhythm game: keyboard fret lanes, auto-charting from an mp3 (DSP + in-br
 | 41-fret-charts | Clone Hero import (.chart, .mid, .sng, .zip, song folders): readers, `chAlign` to the player's mp3, `fretChart`/`fretDrums`, reduction for missing difficulties. Lives in the `TAB` slot (`TAB.T.fr`) |
 | 45-drums | drum charts, demo track stub |
 | 50-state | settings `S`, state, `loadBuffer`, `trillify`, drum piece drawing. Songs start with a light `A` (`A.light`: length and loudness, no FFT) when a Clone Hero chart comes with them or no source is picked; `fullA()` runs the real analysis the first time a chart is made from audio |
-| 60-game | SFX, sections, Boost phrases, ZONE meter, judging, `start`/`finish`, stray taps |
+| 60-game | SFX, sections, Boost phrases, ZONE meter, judging, `start`/`finish` (`introSkip`: long intros are skipped, `G.sk` is the song time playback starts at), stray taps |
 | 65-practice | practice mode, Signalsmith/WSOLA stretch (ss.js), loops |
 | 70-band | bandmate highways (`window.__kh.band`), VS CPU, full/compact band view |
 | 80-render | geometry, song seed, graphics level (`GFX`, `GQ()<0` = low or potato, `POT()` = potato: gate new effects on it, but never the hit burst: flame, ring, sparks, key glow). Playfield scale `dpr`, HUD canvas scale `hdp` |

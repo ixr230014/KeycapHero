@@ -10,7 +10,7 @@ function cpuCharts(n){const out=[],dk=chart.diff,sp=chart.focus&&String(chart.fo
   while(out.length<n)out.push({part:chart.drums?'Drums':'Same part',c:chart});return out}
 function cpuSetup(){BAND.p=BAND.p.filter(p=>!p.cpu);const n=+S.vs||0;if(!n||BAND.mp||!chart||!G||G.practice)return;
   const sks=S.vsk==='mixed'?['rookie','pro','ace']:[S.vsk||'pro',S.vsk||'pro',S.vsk||'pro'],names=['Axel','Juno','Riff'],cs=cpuCharts(n),dk=chart.diff;
-  cs.forEach((o,i)=>{const sk=CPUSK[sks[i%3]],ns=o.c.notes.map(q=>({t:q.t,lanes:q.lanes,len:q.len||0}));
+  cs.forEach((o,i)=>{const sk=CPUSK[sks[i%3]],ns=o.c.notes.filter(q=>q.t>=G.sk).map(q=>({t:q.t,lanes:q.lanes,len:q.len||0}));
     const p={id:'cpu'+i,cpu:true,sk,name:'CPU '+names[i],part:o.part+' · '+dk[0].toUpperCase()+dk.slice(1)+' · '+sk.nm,lanes:o.c.lanes,notes:ns,fl:[0,0,0,0,0,0],mf:0,streak:0,score:0,mult:1,hit:0,miss:0,nx:0,cx:0,best:0,slump:0};
     // decide each note in advance: denser passages and a recent miss lower the hit chance; timing error ~ normal
     let prev=-9;for(let k=0;k<ns.length;k++){const q=ns[k];let c=0;for(let m=k;m>=0&&ns[m].t>q.t-1;m--)c++;for(let m=k+1;m<ns.length&&ns[m].t<q.t+1;m++)c++;

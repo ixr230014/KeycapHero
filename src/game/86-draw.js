@@ -258,7 +258,7 @@ function draw0(t,now){
   {const ss=A&&A.secs;if(ss){let k=-1;for(let i=0;i<ss.length;i++)if(t>=ss[i].t0-.05)k=i;if(k!==G.secI){G.secI=k;if(k>=0)G.secB={txt:ss[k].label,life:1}}}
    if(G.secB){G.secB.life-=dtf*.45;if(G.secB.life<=0)G.secB=null}}
   h2.setTransform(hdp,0,0,hdp,0,0);
-  if(t<0){h2.fillStyle='#f6eee6';h2.font='800 56px Rubik,sans-serif';h2.textAlign='center';h2.fillText(Math.ceil(-t),geo.cx,H*.4)}
+  if(t<G.sk){h2.fillStyle='#f6eee6';h2.font='800 56px Rubik,sans-serif';h2.textAlign='center';h2.fillText(Math.ceil(G.sk-t),geo.cx,H*.4)}
   if(G.cd){const cdv=G.cd,el=(performance.now()-cdv.t0)/1000,k=Math.floor(el/cdv.b),f=el/cdv.b-k,txt=k<cdv.n?String(cdv.n-k):'GO';
     h2.save();h2.translate(geo.cx,H*.42);const sc=1.6-.6*Math.min(1,f*4);h2.scale(sc,sc);h2.globalAlpha=Math.max(0,1-f*.9);h2.textAlign='center';h2.textBaseline='middle';h2.font="italic 900 96px 'Barlow Condensed',Rubik,sans-serif";
     h2.globalCompositeOperation='lighter';h2.fillStyle='rgba(255,40,80,.6)';h2.fillText(txt,-4,0);h2.fillStyle='rgba(60,220,255,.6)';h2.fillText(txt,4,0);h2.globalCompositeOperation='source-over';h2.fillStyle='#fff';h2.fillText(txt,0,0);

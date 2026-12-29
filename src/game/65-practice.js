@@ -24,7 +24,7 @@ async function pracSeek(ts,R){if(!G||!G.practice||!song)return;R=R??G.rate??1;co
   const c=getCtx();try{G.src.onended=null;G.src.stop()}catch(e){}
   const src=c.createBufferSource();src.buffer=buf;src.connect(an);const pre=Math.max(0,-ts)/R,when=c.currentTime+.06+pre;src.start(when,Math.max(0,ts)/R);
   src.onended=()=>{if(G&&G.src===src&&state==='play')finish()};
-  G.src=src;if(ts>=0){G.t0=when;G.off=ts}else{G.t0=when;G.off=0}G.rate=R;G.lastT=ts;G.holds=[];
+  G.src=src;if(ts>=0){G.t0=when;G.off=ts}else{G.t0=when;G.off=0}G.rate=R;G.sk=0;G.lastT=ts;G.holds=[];
   for(const n of G.notes){if(n.t>=ts-.02){if(n.st){n.st=0;n.j=null;n.done=false;n.hold=false}}else if(!n.st)n.st=3}
   G.next=0;while(G.next<G.notes.length&&G.notes[G.next].t<ts-.02)G.next++;pracUI()}
 function pracTick(t){const L=G.loop;if(L&&L.b>L.a&&t>=L.b){pracSeek(L.a-1.2*(G.rate||1));return true}return false}
