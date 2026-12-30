@@ -1948,6 +1948,7 @@ function muHit(jj,t){const d=MUD[jj],r=G.ref||3;muAdd(d>0?d*Math.min(3,Math.max(
 function surgeGo(){if(!G||state!=='play'||G.son||G.se<50)return;G.son=true;sfxSurge();G.sting={txt:'BOOST',life:1};FMX=1;PUNCH=1.5;FX.waves.push({life:1,k:false});G.surges++}
 function start(at){
   if(window.MP&&MP.gate&&MP.gate(at))return;/*MP*/
+  if(typeof at==='number'){DEMO=false;PRAC=false}/*MP: a band song is always played by you, never a CPU watch*/
   if(!chart)return;stopSong();
   const c=getCtx();c.resume();
   const src=c.createBufferSource();src.buffer=song.buffer;src.connect(an);
